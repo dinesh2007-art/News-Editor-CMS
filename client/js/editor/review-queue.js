@@ -48,10 +48,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     approveBtn.disabled = true;
     approveBtn.textContent = 'Publishing...';
     try {
-      await request(`/api/articles/${encodeURIComponent(article._id)}/publish`, {
+      const res = await request(`/api/articles/${encodeURIComponent(article._id)}/publish`, {
         method: 'POST',
       });
-      showMessage(msgBox, 'success', `Published "${article.headline}" and updated RSS feed.`);
+      if (res && res.feedUpdated === false) {
+        showMessage(
+          msgBox,
+          'warning',
+          'Published, but the RSS feed could not be updated. Use Regenerate RSS Feed to retry.'
+        );
+      } else {
+        showMessage(msgBox, 'success', `Published "${article.headline}".`);
+      }
       await loadQueue(currentPage);
     } catch (err) {
       showMessage(msgBox, 'error', err.message);

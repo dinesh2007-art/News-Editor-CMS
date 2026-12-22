@@ -200,7 +200,7 @@ Rules:
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/articles` | Public / Auth | List/search articles (role-scoped). Query params: `q`, `section` (id or slug), `tag` (id or slug), `author` (id), `status` (`draft` \| `submitted` \| `returned` \| `published`, intersected with role visibility), `publishedFrom`, `publishedTo`, `sort` (`publishedAt` \| `views`), `order` (`asc` \| `desc`), `page`, `limit` |
-| `GET` | `/api/articles/:id` | Public / Auth | Fetch one article (role-scoped). Increments `views` on published articles |
+| `GET` | `/api/articles/:id` | Public / Auth | Fetch one article (role-scoped). Counts views once per unique viewer on published articles |
 | `POST` | `/api/articles` | Reporter | Create a `draft` article (saves revision v1) |
 | `PATCH` | `/api/articles/:id` | Owner Reporter | Edit article in `draft` or `returned` (saves new revision) |
 | `POST` | `/api/articles/:id/submit` | Owner Reporter | Transition `draft`/`returned` → `submitted` |

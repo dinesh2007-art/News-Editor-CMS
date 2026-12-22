@@ -58,6 +58,59 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let articleId = getQueryParam('id');
   let currentArticle = null;
+  let lastSavedSnapshot = null;
+
+  function normalizeTags(tagList) {
+    return Array.from(
+      new Set((tagList || []).map((t) => (typeof t === 'object' ? t._id : String(t))))
+    ).sort();
+  }
+
+  function snapshotFromArticle(article) {
+    if (!article) return null;
+    return {
+      headline: (article.headline || '').trim(),
+      body: (article.body || '').trim(),
+      section: article.section ? (typeof article.section === 'object' ? article.section._id : String(article.section)) : '',
+      tags: normalizeTags(article.tags),
+    };
+  }
+
+  function getCurrentPayload() {
+    return {
+      headline: headlineInput.value.trim(),
+      body: bodyInput.value.trim(),
+      section: sectionSelect.value,
+      tags: normalizeTags(getSelectedTagIds()),
+    };
+  }
+
+  function hasContentChanges(payload) {
+    if (!articleId || !lastSavedSnapshot) return true;
+    if (payload.headline !== lastSavedSnapshot.headline) return true;
+    if (payload.body !== lastSavedSnapshot.body) return true;
+    if (payload.section !== lastSavedSnapshot.section) return true;
+    if (payload.tags.length !== lastSavedSnapshot.tags.length) return true;
+    return payload.tags.some((id, idx) => id !== lastSavedSnapshot.tags[idx]);
+  }
+
+  function hasPendingImage() {
+    return Boolean(imageInput.files && imageInput.files.length > 0);
+  }
+
+  function setActionButtonsDisabled(disabled) {
+    saveBtn.disabled = disabled;
+    submitReviewBtn.disabled = disabled;
+  }
+
+  function restoreActionButtons() {
+    const canEdit =
+      !currentArticle || currentArticle.status === 'draft' || currentArticle.status === 'returned';
+    saveBtn.disabled = !canEdit;
+    saveBtn.textContent = articleId ? 'Save Changes' : 'Save Draft';
+    submitReviewBtn.disabled = !canEdit;
+    submitReviewBtn.textContent = 'Submit for Review';
+  }
 
   function setFormDisabled(disabled) {
     headlineInput.disabled = disabled;
@@ -142,6 +195,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const data = await request(`/api/articles/${encodeURIComponent(id)}`);
       const article = data.article;
       currentArticle = article;
+      lastSavedSnapshot = snapshotFromArticle(article);
 
       pageTitle.textContent = 'Edit Article';
       pageSubtitle.textContent = `Version ${article.currentVersion || 1}`;
@@ -220,74 +274,89 @@ document.addEventListener('DOMContentLoaded', async () => {
     setImagePreview(imageObjectUrl);
   });
 
+  async function saveArticle({ reloadAfter = true } = {}) {
+    const payload = getCurrentPayload();
+    const imageFile = imageInput.files && imageInput.files[0];
+
+    if (imageFile && imageFile.size > 2 * 1024 * 1024) {
+      throw new Error('Image must be 2 MB or smaller.');
+    }
+
+    let savedArticle = currentArticle;
+    if (!articleId) {
+      const res = await request('/api/articles', {
+        method: 'POST',
+        body: payload,
+      });
+      savedArticle = res.article;
+      articleId = savedArticle._id;
+      window.history.replaceState({}, '', `/article-form.html?id=${encodeURIComponent(articleId)}`);
+    } else if (hasContentChanges(payload)) {
+      const res = await request(`/api/articles/${encodeURIComponent(articleId)}`, {
+        method: 'PATCH',
+        body: payload,
+      });
+      savedArticle = res.article;
+    }
+
+    if (imageFile) {
+      const fd = new FormData();
+      fd.append('image', imageFile);
+      const imgRes = await request(`/api/articles/${encodeURIComponent(articleId)}/image`, {
+        method: 'PUT',
+        body: fd,
+      });
+      savedArticle = imgRes.article;
+      imageInput.value = '';
+    }
+
+    currentArticle = savedArticle;
+    lastSavedSnapshot = snapshotFromArticle(savedArticle);
+
+    if (reloadAfter) {
+      await loadExistingArticle(articleId);
+    }
+
+    return savedArticle;
+  }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     showMessage(msgBox, null);
 
-    const payload = {
-      headline: headlineInput.value.trim(),
-      body: bodyInput.value.trim(),
-      section: sectionSelect.value,
-      tags: getSelectedTagIds(),
-    };
-
-    const imageFile = imageInput.files && imageInput.files[0];
-    if (imageFile && imageFile.size > 2 * 1024 * 1024) {
-      showMessage(msgBox, 'error', 'Image must be 2 MB or smaller.');
-      return;
-    }
-
-    saveBtn.disabled = true;
+    setActionButtonsDisabled(true);
     saveBtn.textContent = 'Saving...';
 
     try {
-      let savedArticle;
-      if (!articleId) {
-        const res = await request('/api/articles', {
-          method: 'POST',
-          body: payload,
-        });
-        savedArticle = res.article;
-        articleId = savedArticle._id;
-        window.history.replaceState({}, '', `/article-form.html?id=${encodeURIComponent(articleId)}`);
-      } else {
-        const res = await request(`/api/articles/${encodeURIComponent(articleId)}`, {
-          method: 'PATCH',
-          body: payload,
-        });
-        savedArticle = res.article;
-      }
-
-      if (imageFile) {
-        const fd = new FormData();
-        fd.append('image', imageFile);
-        const imgRes = await request(`/api/articles/${encodeURIComponent(articleId)}/image`, {
-          method: 'PUT',
-          body: fd,
-        });
-        savedArticle = imgRes.article;
-        imageInput.value = '';
-      }
-
-      currentArticle = savedArticle;
+      await saveArticle({ reloadAfter: true });
       showMessage(msgBox, 'success', 'Article saved.');
-      await loadExistingArticle(articleId);
     } catch (err) {
       showMessage(msgBox, 'error', err.message);
-      if (!currentArticle || currentArticle.status === 'draft' || currentArticle.status === 'returned') {
-        saveBtn.disabled = false;
-        saveBtn.textContent = articleId ? 'Save Changes' : 'Save Draft';
-      }
+      restoreActionButtons();
     }
   });
 
   submitReviewBtn.addEventListener('click', async () => {
     if (!articleId) return;
     showMessage(msgBox, null);
-    submitReviewBtn.disabled = true;
-    submitReviewBtn.textContent = 'Submitting...';
+
+    const payload = getCurrentPayload();
+    const needsSave = hasContentChanges(payload) || hasPendingImage();
+
+    setActionButtonsDisabled(true);
 
     try {
+      if (needsSave) {
+        if (!form.reportValidity()) {
+          restoreActionButtons();
+          return;
+        }
+        saveBtn.textContent = 'Saving...';
+        submitReviewBtn.textContent = 'Saving...';
+        await saveArticle({ reloadAfter: false });
+      }
+
+      submitReviewBtn.textContent = 'Submitting...';
       await request(`/api/articles/${encodeURIComponent(articleId)}/submit`, {
         method: 'POST',
       });
@@ -295,8 +364,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       window.location.href = '/my-articles.html';
     } catch (err) {
       showMessage(msgBox, 'error', err.message);
-      submitReviewBtn.disabled = false;
-      submitReviewBtn.textContent = 'Submit for Review';
+      restoreActionButtons();
     }
   });
 

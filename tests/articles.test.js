@@ -303,6 +303,55 @@ describe('Articles Query, Visibility, Revisions & Views', () => {
     }
   });
 
+  it('does not create a revision on an unchanged PATCH, creates exactly one on a changed PATCH', async () => {
+    const rep = await createUserWithToken({ role: 'reporter' });
+    const { politics, tagElection, tagFinals } = await seedTaxonomy();
+
+    const created = await request(app)
+      .post('/api/articles')
+      .set('Authorization', `Bearer ${rep.token}`)
+      .send({
+        headline: 'Same Headline',
+        body: 'Same Body',
+        section: politics._id.toString(),
+        tags: [tagElection._id.toString(), tagFinals._id.toString()],
+      });
+    const id = created.body.article._id;
+    expect(created.body.article.currentVersion).toBe(1);
+
+    // Unchanged PATCH (including reversed tag order) -> no version bump, no new revision
+    const sameRes = await request(app)
+      .patch(`/api/articles/${id}`)
+      .set('Authorization', `Bearer ${rep.token}`)
+      .send({
+        headline: 'Same Headline',
+        body: 'Same Body',
+        section: politics._id.toString(),
+        tags: [tagFinals._id.toString(), tagElection._id.toString()],
+      });
+    expect(sameRes.status).toBe(200);
+    expect(sameRes.body.article.currentVersion).toBe(1);
+
+    const revsAfterSame = await request(app)
+      .get(`/api/articles/${id}/revisions`)
+      .set('Authorization', `Bearer ${rep.token}`);
+    expect(revsAfterSame.body.data).toHaveLength(1);
+
+    // Changed PATCH -> bumps to version 2 and saves exactly one new revision
+    const changedRes = await request(app)
+      .patch(`/api/articles/${id}`)
+      .set('Authorization', `Bearer ${rep.token}`)
+      .send({ headline: 'Updated Headline' });
+    expect(changedRes.status).toBe(200);
+    expect(changedRes.body.article.currentVersion).toBe(2);
+
+    const revsAfterChange = await request(app)
+      .get(`/api/articles/${id}/revisions`)
+      .set('Authorization', `Bearer ${rep.token}`);
+    expect(revsAfterChange.body.data).toHaveLength(2);
+    expect(revsAfterChange.body.data[0].version).toBe(2);
+  });
+
   it('supports status filter intersected with role visibility and public GET /api/authors', async () => {
     const editor = await createUserWithToken({ role: 'editor', name: 'Editor One', email: 'ed@example.com' });
     const rep1 = await createUserWithToken({ role: 'reporter', name: 'Alice Writer', email: 'a@example.com' });

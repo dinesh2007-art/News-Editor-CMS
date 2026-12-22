@@ -80,6 +80,7 @@ describe('Streaming RSS XML Feed', () => {
       .post(`/api/articles/${id}/publish`)
       .set('Authorization', `Bearer ${editor.token}`);
     expect(pub.status).toBe(200);
+    expect(pub.body.feedUpdated).toBe(true);
 
     // Feed file must have been written to disk
     expect(fs.existsSync(tempFeedPath)).toBe(true);
@@ -237,6 +238,7 @@ describe('Streaming RSS XML Feed', () => {
         .set('Authorization', `Bearer ${editor.token}`);
       expect(pubRes.status).toBe(200);
       expect(pubRes.body.article.status).toBe('published');
+      expect(pubRes.body.feedUpdated).toBe(false);
       expect(consoleErrorSpy).toHaveBeenCalled();
     } finally {
       setOnPublishHook(() => generateFeedFile());

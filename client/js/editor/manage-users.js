@@ -26,9 +26,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   const ROLES = ['reader', 'reporter', 'editor'];
 
   function renderRow(targetUser) {
+    const isSelf = targetUser._id === currentUser._id;
+    const selfNote = "You can't change your own role.";
+
     const select = el(
       'select',
-      { style: 'width:auto;min-width:130px;' },
+      {
+        style: 'width:auto;min-width:130px;',
+        disabled: isSelf,
+        title: isSelf ? selfNote : null,
+      },
       ROLES.map((r) => el('option', { value: r, selected: r === targetUser.role, text: r }))
     );
 
@@ -36,6 +43,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       type: 'button',
       className: 'btn btn-primary btn-sm',
       text: 'Update',
+      disabled: isSelf,
+      title: isSelf ? selfNote : null,
       onClick: async () => {
         showMessage(msgBox, null);
         saveBtn.disabled = true;
@@ -53,11 +62,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
     });
 
+    const controls = [el('div', { className: 'btn-row' }, select, saveBtn)];
+    if (isSelf) {
+      controls.push(el('span', { className: 'form-hint', text: selfNote }));
+    }
+
     return el('tr', {},
       el('td', { text: targetUser.name }),
       el('td', { text: targetUser.email }),
       el('td', {}, roleBadge(targetUser.role)),
-      el('td', {}, el('div', { className: 'btn-row' }, select, saveBtn))
+      el('td', {}, controls)
     );
   }
 

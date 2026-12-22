@@ -261,17 +261,42 @@ const updateArticle = asyncHandler(async (req, res) => {
     tagIds: req.body.tags,
   });
 
-  if (req.body.headline !== undefined) article.headline = req.body.headline;
-  if (req.body.body !== undefined) article.body = req.body.body;
-  if (req.body.section !== undefined) article.section = req.body.section;
-  if (uniqueTags !== undefined) article.tags = uniqueTags;
+  let hasChanged = false;
 
-  article.currentVersion += 1;
-  await article.save();
+  if (req.body.headline !== undefined && req.body.headline !== article.headline) {
+    article.headline = req.body.headline;
+    hasChanged = true;
+  }
+  if (req.body.body !== undefined && req.body.body !== article.body) {
+    article.body = req.body.body;
+    hasChanged = true;
+  }
+  if (
+    req.body.section !== undefined &&
+    req.body.section.toString() !== article.section.toString()
+  ) {
+    article.section = req.body.section;
+    hasChanged = true;
+  }
+  if (uniqueTags !== undefined) {
+    const existingTags = [...new Set((article.tags || []).map(String))].sort();
+    const incomingTags = [...new Set(uniqueTags.map(String))].sort();
+    const tagsDiffer =
+      existingTags.length !== incomingTags.length ||
+      existingTags.some((id, idx) => id !== incomingTags[idx]);
+    if (tagsDiffer) {
+      article.tags = incomingTags;
+      hasChanged = true;
+    }
+  }
 
-  await saveRevision(article, req.user._id);
+  if (hasChanged) {
+    article.currentVersion += 1;
+    await article.save();
+    await saveRevision(article, req.user._id);
+  }
+
   await article.populate(getArticlePopulate(req.user));
-
   res.status(200).json({ article: serializeArticle(article, req.user) });
 });
 
@@ -325,16 +350,18 @@ const publishArticle = asyncHandler(async (req, res) => {
     throw new AppError(409, 'Invalid workflow transition');
   }
 
+  let feedUpdated = true;
   if (typeof onPublishHook === 'function') {
     try {
       await onPublishHook();
     } catch (err) {
+      feedUpdated = false;
       console.error('Failed to regenerate RSS feed after publish:', err);
     }
   }
 
   await article.populate(getArticlePopulate(req.user));
-  res.status(200).json({ article: serializeArticle(article, req.user) });
+  res.status(200).json({ article: serializeArticle(article, req.user), feedUpdated });
 });
 
 const returnArticle = asyncHandler(async (req, res) => {
