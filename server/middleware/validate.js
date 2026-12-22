@@ -9,7 +9,7 @@ function validate(schema, source = 'body') {
       next();
     } catch (err) {
       if (err instanceof ZodError) {
-        const details = err.errors.map((issue) => ({
+        const details = err.issues.map((issue) => ({
           field: issue.path.join('.'),
           message: issue.message,
         }));

@@ -203,4 +203,48 @@ describe('Article Image Uploads & Protected Serving', () => {
       ).status
     ).toBe(200);
   });
+
+  it('creates exactly one new revision on image upload and one more on re-upload', async () => {
+    const rep = await createUserWithToken({ role: 'reporter' });
+    const section = await Section.create({ name: 'Media', slug: 'media' });
+    const id = await createDraftArticle(rep.token, section._id.toString());
+
+    const initialRevs = await request(app)
+      .get(`/api/articles/${id}/revisions`)
+      .set('Authorization', `Bearer ${rep.token}`);
+    expect(initialRevs.status).toBe(200);
+    expect(initialRevs.body.data).toHaveLength(1);
+    expect(initialRevs.body.data[0].version).toBe(1);
+
+    const firstUpload = await request(app)
+      .put(`/api/articles/${id}/image`)
+      .set('Authorization', `Bearer ${rep.token}`)
+      .attach('image', VALID_PNG, { filename: 'first.png', contentType: 'image/png' });
+    expect(firstUpload.status).toBe(200);
+    expect(firstUpload.body.article.currentVersion).toBe(2);
+
+    const afterFirstRevs = await request(app)
+      .get(`/api/articles/${id}/revisions`)
+      .set('Authorization', `Bearer ${rep.token}`);
+    expect(afterFirstRevs.status).toBe(200);
+    expect(afterFirstRevs.body.data).toHaveLength(2);
+    expect(afterFirstRevs.body.data[0].version).toBe(2);
+    expect(afterFirstRevs.body.data[0].image.filename).toBe(firstUpload.body.article.image.filename);
+
+    const secondUpload = await request(app)
+      .put(`/api/articles/${id}/image`)
+      .set('Authorization', `Bearer ${rep.token}`)
+      .attach('image', VALID_JPEG, { filename: 'second.jpg', contentType: 'image/jpeg' });
+    expect(secondUpload.status).toBe(200);
+    expect(secondUpload.body.article.currentVersion).toBe(3);
+
+    const afterSecondRevs = await request(app)
+      .get(`/api/articles/${id}/revisions`)
+      .set('Authorization', `Bearer ${rep.token}`);
+    expect(afterSecondRevs.status).toBe(200);
+    expect(afterSecondRevs.body.data).toHaveLength(3);
+    expect(afterSecondRevs.body.data[0].version).toBe(3);
+    expect(afterSecondRevs.body.data[0].image.filename).toBe(secondUpload.body.article.image.filename);
+    expect(afterSecondRevs.body.data[1].image.filename).toBe(firstUpload.body.article.image.filename);
+  });
 });
