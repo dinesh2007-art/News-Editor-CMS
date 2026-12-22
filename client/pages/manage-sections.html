@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Sections — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container container-narrow">
+    <div class="page-header">
+      <div>
+        <h1>Manage Sections</h1>
+        <p>Create, rename, or remove news sections.</p>
+      </div>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+
+    <form id="create-section-form" class="card mb-2">
+      <div class="inline-form">
+        <div class="form-group">
+          <label for="section-name">Name</label>
+          <input id="section-name" type="text" required maxlength="80" placeholder="e.g. World News">
+        </div>
+        <div class="form-group">
+          <label for="section-desc">Description</label>
+          <input id="section-desc" type="text" maxlength="300" placeholder="Optional description">
+        </div>
+        <button id="create-btn" type="submit" class="btn btn-primary">Add Section</button>
+      </div>
+    </form>
+
+    <div id="loading" class="loading">Loading sections...</div>
+    <div id="table-wrap" class="table-wrap hidden">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Slug</th>
+            <th>Description</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="sections-tbody"></tbody>
+      </table>
+    </div>
+    <div id="empty-state" class="empty-state hidden">No sections yet.</div>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/editor/manage-sections.js"></script>
+</body>
+</html>

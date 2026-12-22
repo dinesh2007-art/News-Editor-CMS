@@ -1,0 +1,227 @@
+# LG-10: News Publishing CMS with Editorial Workflow
+
+Full-stack news publishing CMS with a REST API and plain HTML / CSS / vanilla JavaScript frontend served from `/client`.
+
+## Tech Stack
+
+- **Runtime:** Node.js (tested on v24)
+- **Backend:** Express 4, MongoDB with Mongoose 8, JWT (`jsonwebtoken`), `bcrypt`, Multer 2, Zod
+- **Frontend:** Plain HTML, CSS, and vanilla JavaScript in `/client` (no frameworks, no build step)
+- **Tests:** Jest, Supertest, `mongodb-memory-server`
+
+## Project Structure
+
+```text
+news-editor/
+├── server/
+│   ├── config/        # Environment and MongoDB connection
+│   ├── controllers/   # Request handlers
+│   ├── middleware/    # Auth, upload (Multer), validation, error handling
+│   ├── models/        # Mongoose schemas
+│   ├── routes/        # Express route definitions
+│   ├── seeds/         # Editor seed and RSS feed generator scripts
+│   ├── services/      # Workflow rules and streaming RSS feed service
+│   ├── utils/         # Regex/XML escaping, pagination, slugify, schemas
+│   ├── app.js         # Express app setup
+│   └── server.js      # Entry point
+├── client/
+│   ├── assets/
+│   │   └── css/       # styles.css
+│   ├── js/
+│   │   ├── core/      # api.js, nav.js
+│   │   ├── public/    # home.js, article.js, login.js, register.js
+│   │   ├── reporter/  # my-articles.js, article-form.js
+│   │   └── editor/    # review-queue.js, manage-sections.js, manage-tags.js, manage-users.js
+│   └── pages/         # HTML pages served at /
+├── tests/             # Jest + Supertest test suites
+├── uploads/           # Article images on disk (gitignored)
+└── feeds/             # Generated feed.xml (gitignored)
+```
+
+## Setup
+
+1. Install dependencies:
+
+   ```bash
+   npm ci
+   ```
+
+2. Create `.env` from `.env.example` and configure your values (never commit `.env`):
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Required environment variables:
+
+   | Variable | Description |
+   | --- | --- |
+   | `PORT` | HTTP port (default `3000`) |
+   | `MONGODB_URI` | MongoDB connection string |
+   | `JWT_SECRET` | Secret key used to sign/verify JWTs (required, no default) |
+   | `JWT_EXPIRES_IN` | Token lifetime (default `1d`) |
+   | `BCRYPT_ROUNDS` | bcrypt salt rounds (default `10`) |
+   | `SEED_EDITOR_NAME` | Initial editor display name |
+   | `SEED_EDITOR_EMAIL` | Initial editor email |
+   | `SEED_EDITOR_PASSWORD` | Initial editor password |
+   | `UPLOAD_DIR` | Disk directory for uploaded images (default `uploads`) |
+   | `FEED_PATH` | Output path for RSS XML feed file (default `feeds/feed.xml`) |
+   | `SITE_URL` | Base URL used in RSS `<link>` and `<guid>` |
+   | `SITE_TITLE` | RSS channel title |
+   | `SITE_DESCRIPTION` | RSS channel description |
+
+3. Make sure MongoDB is running (local MongoDB, Docker, MongoDB Atlas, or the cached `mongod` binary downloaded by `mongodb-memory-server`).
+
+4. Seed the initial editor account:
+
+   ```bash
+   npm run seed
+   ```
+
+5. Start the server (serves both the frontend and REST API):
+
+   ```bash
+   npm start
+   ```
+
+6. Open `http://localhost:3000` in your browser.
+
+7. Optional CLI to regenerate the RSS feed file:
+
+   ```bash
+   npm run feed
+   ```
+
+## Frontend Pages (`/client`)
+
+All pages use `textContent` / DOM builders to escape user content (never `innerHTML` with user data), send the JWT as an `Authorization: Bearer <token>` header, and show role-appropriate navigation links, loading states, and error/success alerts.
+
+### Public
+
+- **`/` (`index.html`)** — Published articles grid with search (`q`), section, tag, author, published date range, sort (`publishedAt` / `views`), order, and pagination.
+- **`/article.html?id=<id>`** — Full article view (headline, section, author, date, views, image, body, tags, comments list, and comment form for logged-in users). Owners and editors can also preview unpublished articles (images fetched with Bearer auth).
+- **`/login.html`** — Login form with password visibility toggle (stores JWT and redirects by role).
+- **`/register.html`** — Public registration form (always creates a `reader` account) with password visibility toggles, confirm password field, and live strong-password checklist.
+- **`/profile.html`** — Self-service profile page for any logged-in user (profile photo upload/preview, name & email editing, and password change with visibility toggles and strong-password rules).
+
+### Reporter
+
+- **`/my-articles.html`** — Reporter's own articles with status badges, editor return note on returned articles, Edit/Submit/View actions, and pagination.
+- **`/article-form.html` (`?id=<id>`)** — Create/edit article form with section dropdown, tag checkboxes, JPEG/PNG/WebP image upload (up to 2 MB) with preview, Submit for Review button, editor return note display, and revision history.
+
+### Editor
+
+- **`/review-queue.html`** — Submitted articles queue with Approve & Publish button, Return with Note (required) form, preview links, and Regenerate RSS Feed button.
+- **`/manage-sections.html`** — Create, rename/update, and delete sections.
+- **`/manage-tags.html`** — Create, rename, and delete tags.
+- **`/manage-users.html`** — Paginated user list with role assignment (`reader`, `reporter`, `editor`).
+
+## Seed Accounts & Roles
+
+Public registration (`POST /api/auth/register`) **always** creates a `reader` account and ignores any `role` field in the request body.
+
+- **Editor** — seeded via `npm run seed` using `.env` values (`editor@example.com` in `.env.example`; password comes from `SEED_EDITOR_PASSWORD`).
+- **Reporter** — promoted from a registered user by an editor via `/manage-users.html` or `PATCH /api/users/:id/role`.
+- **Reader** — default role created by public registration.
+
+## Editorial Workflow & Permissions
+
+Allowed status transitions:
+
+- `draft` → `submitted` (owner reporter)
+- `submitted` → `published` (editor) — sets `publishedAt` and regenerates `feed.xml`
+- `submitted` → `returned` (editor, requires non-empty `note`)
+- `returned` → `submitted` (owner reporter)
+
+Rules:
+
+- Hiding buttons in the UI is for usability only; the server enforces every role, ownership, and transition rule.
+- Reporters can only create, edit, upload images to, and submit **their own** articles.
+- Edits (content or image) are only allowed in `draft` or `returned` status (`409` otherwise).
+- Published articles cannot be edited directly (`409`).
+- Creating an article saves revision `v1`; every content or image edit saves a new `ArticleRevision`.
+- Invalid workflow transitions return `409 Conflict`.
+- Guests and readers only see `published` articles in search/list, single fetch, images, comments, and the RSS feed (`404` for unpublished items so existence isn't leaked).
+- Reporters also see their own unpublished articles. Editors see all articles.
+- Fetching a published article increments its `views` count atomically.
+
+## API Endpoints
+
+### Health
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Public | Health check |
+
+### Auth & Users
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/register` | Public | Register a new `reader` account |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive JWT |
+| `GET` | `/api/auth/me` | Authenticated | Current user profile |
+| `PATCH` | `/api/users/me` | Authenticated | Update own name or email |
+| `PATCH` | `/api/users/me/password` | Authenticated | Change own password (requires current + strong + confirm) |
+| `PUT` | `/api/users/me/avatar` | Authenticated | Upload/replace own profile photo (JPEG/PNG/WebP, max 2 MB) |
+| `GET` | `/api/users/me/avatar` | Authenticated | Stream own profile photo |
+| `GET` | `/api/users` | Editor | List/search users (`?q=`, paginated) |
+| `PATCH` | `/api/users/:id/role` | Editor | Assign role (`editor`, `reporter`, `reader`) |
+
+### Sections, Tags & Authors
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/sections` | Public | List all sections |
+| `GET` | `/api/sections/:id` | Public | Get a section |
+| `POST` | `/api/sections` | Editor | Create a section |
+| `PATCH` | `/api/sections/:id` | Editor | Update a section |
+| `DELETE` | `/api/sections/:id` | Editor | Delete a section |
+| `GET` | `/api/tags` | Public | List all tags |
+| `GET` | `/api/tags/:id` | Public | Get a tag |
+| `POST` | `/api/tags` | Editor | Create a tag |
+| `PATCH` | `/api/tags/:id` | Editor | Update a tag |
+| `DELETE` | `/api/tags/:id` | Editor | Delete a tag |
+| `GET` | `/api/authors` | Public | List authors (`_id`, `name`) who have at least one published article |
+
+### Articles, Revisions & Workflow
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/articles` | Public / Auth | List/search articles (role-scoped). Query params: `q`, `section` (id or slug), `tag` (id or slug), `author` (id), `status` (`draft` \| `submitted` \| `returned` \| `published`, intersected with role visibility), `publishedFrom`, `publishedTo`, `sort` (`publishedAt` \| `views`), `order` (`asc` \| `desc`), `page`, `limit` |
+| `GET` | `/api/articles/:id` | Public / Auth | Fetch one article (role-scoped). Increments `views` on published articles |
+| `POST` | `/api/articles` | Reporter | Create a `draft` article (saves revision v1) |
+| `PATCH` | `/api/articles/:id` | Owner Reporter | Edit article in `draft` or `returned` (saves new revision) |
+| `POST` | `/api/articles/:id/submit` | Owner Reporter | Transition `draft`/`returned` → `submitted` |
+| `POST` | `/api/articles/:id/publish` | Editor | Transition `submitted` → `published` (regenerates RSS feed) |
+| `POST` | `/api/articles/:id/return` | Editor | Transition `submitted` → `returned` (body: `{ "note": "..." }`) |
+| `GET` | `/api/articles/:id/revisions` | Owner Reporter / Editor | List article revision history |
+
+### Images
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `PUT` | `/api/articles/:id/image` | Owner Reporter | Upload JPEG/PNG/WebP image up to 2 MB (`multipart/form-data`, field `image`, UUID filename, magic-byte verified). Only allowed in `draft`/`returned` |
+| `GET` | `/api/articles/:id/image` | Public / Auth | Stream article image from disk (enforces same visibility rules as `GET /api/articles/:id`; uploads dir is not publicly mounted) |
+
+### Comments
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/articles/:id/comments` | Public / Auth | List comments for a published article (paginated) |
+| `POST` | `/api/articles/:id/comments` | Authenticated | Add a comment to a published article |
+
+### RSS XML Feed
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/feed/generate` | Editor | Regenerate `feed.xml` via Mongoose cursor → custom `Transform` stream → `fs.createWriteStream` joined with `stream.pipeline` (atomic rename) |
+| `GET` | `/api/feed.xml` | Public | Stream the generated RSS 2.0 XML feed (`application/rss+xml`) of published articles with XML-escaped content |
+
+## Running Tests
+
+```bash
+npm test
+```
+
+Tests use `mongodb-memory-server` by default (or `MONGODB_TEST_URI` if set).  
+On the first run without a cached binary, `mongodb-memory-server` downloads MongoDB (~600 MB) to your user cache directory; subsequent runs work offline.

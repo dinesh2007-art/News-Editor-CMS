@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Articles — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>My Articles</h1>
+        <p>Manage your drafts, returned articles, submissions, and published stories.</p>
+      </div>
+      <a href="/article-form.html" class="btn btn-primary btn-sm">+ New Article</a>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+    <div id="loading" class="loading">Loading your articles...</div>
+    <div id="articles-list" class="stack"></div>
+    <div id="empty-state" class="empty-state hidden">You haven't created any articles yet.</div>
+    <div id="pagination" class="pagination hidden"></div>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/reporter/my-articles.js"></script>
+</body>
+</html>

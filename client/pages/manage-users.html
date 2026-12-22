@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Users — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container container-narrow">
+    <div class="page-header">
+      <div>
+        <h1>Manage User Roles</h1>
+        <p>Promote readers to reporters or editors, or change existing roles.</p>
+      </div>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+
+    <form id="user-search-form" class="card mb-2">
+      <div class="inline-form">
+        <div class="form-group">
+          <label for="user-search">Search users</label>
+          <input id="user-search" type="search" maxlength="100" placeholder="Search by name or email...">
+        </div>
+        <div class="btn-row">
+          <button id="search-btn" type="submit" class="btn btn-primary btn-sm">Search</button>
+          <button id="reset-btn" type="button" class="btn btn-secondary btn-sm">Reset</button>
+        </div>
+      </div>
+    </form>
+
+    <div id="loading" class="loading">Loading users...</div>
+    <div id="table-wrap" class="table-wrap hidden">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Current Role</th>
+            <th>Assign Role</th>
+          </tr>
+        </thead>
+        <tbody id="users-tbody"></tbody>
+      </table>
+    </div>
+    <div id="empty-state" class="empty-state hidden">No users found.</div>
+    <div id="pagination" class="pagination hidden"></div>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/editor/manage-users.js"></script>
+</body>
+</html>

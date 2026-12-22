@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Review Queue — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Editorial Review Queue</h1>
+        <p>Approve submitted articles to publish, or return them with feedback.</p>
+      </div>
+      <div class="btn-row">
+        <button id="regen-feed-btn" type="button" class="btn btn-secondary btn-sm">Regenerate RSS Feed</button>
+        <a href="/api/feed.xml" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View Feed</a>
+      </div>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+    <div id="loading" class="loading">Loading submitted articles...</div>
+    <div id="queue-list" class="stack"></div>
+    <div id="empty-state" class="empty-state hidden">No articles are currently waiting for review.</div>
+    <div id="pagination" class="pagination hidden"></div>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/editor/review-queue.js"></script>
+</body>
+</html>

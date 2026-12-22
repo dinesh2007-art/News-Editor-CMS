@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container container-form">
+    <div class="page-header">
+      <div>
+        <h1>Create Account</h1>
+        <p>Public registration creates a reader account. Editors can upgrade roles later.</p>
+      </div>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+
+    <form id="register-form" class="card">
+      <div class="form-group">
+        <label for="name">Full Name</label>
+        <input id="name" name="name" type="text" required maxlength="100" autocomplete="name" placeholder="Jane Doe">
+      </div>
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required autocomplete="email" placeholder="jane@example.com">
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password">
+        <ul id="password-rules" class="password-rules"></ul>
+      </div>
+      <div class="form-group">
+        <label for="confirmPassword">Confirm Password</label>
+        <input id="confirmPassword" name="confirmPassword" type="password" required minlength="8" autocomplete="new-password">
+      </div>
+      <div class="btn-row mt-2">
+        <button id="submit-btn" type="submit" class="btn btn-primary">Register</button>
+        <a href="/login.html" class="btn btn-secondary">Already have an account?</a>
+      </div>
+    </form>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/public/register.js"></script>
+</body>
+</html>

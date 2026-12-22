@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>News Desk — Published Articles</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Latest News</h1>
+        <p>Published stories across every section.</p>
+      </div>
+      <a href="/api/feed.xml" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">RSS XML Feed</a>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+
+    <form id="filter-form" class="card filters-card">
+      <div class="filters-grid">
+        <div class="form-group filters-search">
+          <label for="q">Search headline or body</label>
+          <input id="q" name="q" type="search" placeholder="Search articles...">
+        </div>
+        <div class="form-group">
+          <label for="section">Section</label>
+          <select id="section" name="section">
+            <option value="">All sections</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="tag">Tag</label>
+          <select id="tag" name="tag">
+            <option value="">All tags</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="author">Author</label>
+          <select id="author" name="author">
+            <option value="">All authors</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="publishedFrom">Published from</label>
+          <input id="publishedFrom" name="publishedFrom" type="date">
+        </div>
+        <div class="form-group">
+          <label for="publishedTo">Published to</label>
+          <input id="publishedTo" name="publishedTo" type="date">
+        </div>
+        <div class="form-group">
+          <label for="sort">Sort by</label>
+          <select id="sort" name="sort">
+            <option value="publishedAt">Published date</option>
+            <option value="views">Views</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="order">Order</label>
+          <select id="order" name="order">
+            <option value="desc">Newest / Highest</option>
+            <option value="asc">Oldest / Lowest</option>
+          </select>
+        </div>
+      </div>
+      <div class="btn-row mt-2">
+        <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+        <button id="reset-btn" type="button" class="btn btn-secondary btn-sm">Reset</button>
+      </div>
+    </form>
+
+    <div id="loading" class="loading hidden">Loading articles...</div>
+    <div id="articles-list" class="article-grid"></div>
+    <div id="empty-state" class="empty-state hidden">No published articles match your filters.</div>
+    <div id="pagination" class="pagination hidden"></div>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/public/home.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Article Editor — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container container-narrow">
+    <div class="page-header">
+      <div>
+        <h1 id="page-title">New Article</h1>
+        <p id="page-subtitle">Drafts are private to you and editors until published.</p>
+      </div>
+      <a href="/my-articles.html" class="btn btn-secondary btn-sm">← My Articles</a>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+    <div id="status-banner" class="hidden"></div>
+    <div id="loading" class="loading hidden">Loading article...</div>
+
+    <form id="article-form" class="card">
+      <div class="form-group">
+        <label for="headline">Headline</label>
+        <input id="headline" name="headline" type="text" required maxlength="250" placeholder="Enter article headline">
+      </div>
+
+      <div class="form-group">
+        <label for="section">Section</label>
+        <select id="section" name="section" required>
+          <option value="">Select a section</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="body">Body</label>
+        <textarea id="body" name="body" rows="10" required placeholder="Write the article content..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Tags</label>
+        <div id="tags-container" class="checkbox-grid"></div>
+      </div>
+
+      <div class="form-group">
+        <label for="image">Article Image (optional)</label>
+        <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+        <span class="form-hint">JPEG, PNG, or WebP up to 2 MB. Uploaded when you save.</span>
+        <div id="image-preview-container"></div>
+      </div>
+
+      <div class="btn-row mt-2">
+        <button id="save-btn" type="submit" class="btn btn-primary">Save Draft</button>
+        <button id="submit-review-btn" type="button" class="btn btn-success hidden">Submit for Review</button>
+        <a href="/my-articles.html" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+
+    <section id="revisions-section" class="mt-3 hidden">
+      <div class="card">
+        <h2 style="margin:0 0 0.75rem;font-family:var(--font-serif);font-size:1.25rem;">Revision History</h2>
+        <div id="revisions-list" class="revision-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/reporter/article-form.js"></script>
+</body>
+</html>

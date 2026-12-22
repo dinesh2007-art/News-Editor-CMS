@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+uploads/*
+!uploads/.gitkeep
+feeds/*
+!feeds/.gitkeep
+coverage/
+*.log
+.mongodb-data/
+.impeccable/
+.DS_Store
+Thumbs.db

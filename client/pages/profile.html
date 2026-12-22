@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container container-narrow">
+    <div class="page-header">
+      <div>
+        <h1>My Profile</h1>
+        <p>Update your profile photo, name, email, and password.</p>
+      </div>
+    </div>
+
+    <div id="page-message" class="hidden" role="alert"></div>
+
+    <section class="card mb-2">
+      <h2 style="margin:0 0 0.85rem;font-family:var(--font-serif);font-size:1.25rem;">Profile Photo</h2>
+      <div class="profile-avatar-row">
+        <div id="avatar-container"></div>
+        <form id="avatar-form" style="flex:1;min-width:220px;">
+          <div class="form-group">
+            <label for="avatar-input">Upload new photo</label>
+            <input id="avatar-input" type="file" accept="image/jpeg,image/png,image/webp" required>
+            <span class="form-hint">JPEG, PNG, or WebP up to 2 MB.</span>
+          </div>
+          <button id="avatar-btn" type="submit" class="btn btn-primary btn-sm">Upload Photo</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card mb-2">
+      <h2 style="margin:0 0 0.85rem;font-family:var(--font-serif);font-size:1.25rem;">Account Details</h2>
+      <form id="profile-form">
+        <div class="form-group">
+          <label for="profile-name">Full Name</label>
+          <input id="profile-name" type="text" required maxlength="100" autocomplete="name">
+        </div>
+        <div class="form-group">
+          <label for="profile-email">Email</label>
+          <input id="profile-email" type="email" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label>Role</label>
+          <div id="profile-role"></div>
+        </div>
+        <button id="profile-btn" type="submit" class="btn btn-primary btn-sm">Save Profile</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 0.85rem;font-family:var(--font-serif);font-size:1.25rem;">Change Password</h2>
+      <form id="password-form">
+        <div class="form-group">
+          <label for="current-password">Current Password</label>
+          <input id="current-password" type="password" required autocomplete="current-password">
+        </div>
+        <div class="form-group">
+          <label for="new-password">New Password</label>
+          <input id="new-password" type="password" required minlength="8" autocomplete="new-password">
+          <ul id="new-password-rules" class="password-rules"></ul>
+        </div>
+        <div class="form-group">
+          <label for="confirm-new-password">Confirm New Password</label>
+          <input id="confirm-new-password" type="password" required minlength="8" autocomplete="new-password">
+        </div>
+        <button id="password-btn" type="submit" class="btn btn-primary btn-sm">Update Password</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/core/profile.js"></script>
+</body>
+</html>

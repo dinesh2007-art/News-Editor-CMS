@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Article — News Desk</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="container container-narrow">
+    <div id="page-message" class="hidden" role="alert"></div>
+    <div id="loading" class="loading">Loading article...</div>
+
+    <article id="article-container" class="hidden"></article>
+
+    <section id="comments-section" class="comments-section hidden">
+      <h2>Comments</h2>
+      <div id="comment-message" class="hidden" role="alert"></div>
+
+      <div id="comment-auth-prompt" class="alert alert-info hidden"></div>
+
+      <form id="comment-form" class="card mb-2 hidden">
+        <div class="form-group">
+          <label for="comment-body">Leave a comment</label>
+          <textarea id="comment-body" rows="3" maxlength="2000" required placeholder="Share your thoughts..."></textarea>
+        </div>
+        <button id="comment-submit" type="submit" class="btn btn-primary btn-sm">Post Comment</button>
+      </form>
+
+      <div id="comments-loading" class="loading hidden">Loading comments...</div>
+      <div id="comments-list"></div>
+      <div id="comments-empty" class="empty-state hidden">No comments yet. Be the first to comment.</div>
+      <div id="comments-pagination" class="pagination hidden"></div>
+    </section>
+  </main>
+
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/nav.js"></script>
+  <script src="/js/public/article.js"></script>
+</body>
+</html>

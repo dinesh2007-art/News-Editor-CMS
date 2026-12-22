@@ -1,0 +1,27 @@
+{
+  "name": "news-editor",
+  "version": "1.0.0",
+  "description": "LG-10: News Publishing CMS with Editorial Workflow (REST API)",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "seed": "node server/seeds/seedEditor.js",
+    "seed:taxonomy": "node server/seeds/seedTaxonomy.js",
+    "feed": "node server/seeds/generateFeed.js",
+    "test": "jest --runInBand --detectOpenHandles"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5",
+    "multer": "^2.5.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^10.1.4",
+    "supertest": "^7.0.0"
+  }
+}
