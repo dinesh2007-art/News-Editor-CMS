@@ -77,13 +77,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         );
       }
 
-      if (
+      const canShowEdit =
         user &&
-        user.role === 'reporter' &&
-        article.author &&
-        article.author._id === user._id &&
-        (article.status === 'draft' || article.status === 'returned')
-      ) {
+        (user.role === 'editor' ||
+          (user.role === 'reporter' &&
+            article.author &&
+            article.author._id === user._id &&
+            (article.status === 'draft' || article.status === 'returned')));
+
+      if (canShowEdit) {
         headerChildren.push(
           el('div', { className: 'mt-2' },
             el('a', {

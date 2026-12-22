@@ -108,14 +108,16 @@ All pages use `textContent` / DOM builders to escape user content (never `innerH
 - **`/register.html`** — Public registration form (always creates a `reader` account) with password visibility toggles, confirm password field, and live strong-password checklist.
 - **`/profile.html`** — Self-service profile page for any logged-in user (profile photo upload/preview, name & email editing, and password change with visibility toggles and strong-password rules).
 
-### Reporter
+### Reporter & Editor Authoring
 
-- **`/my-articles.html`** — Reporter's own articles with status badges, editor return note on returned articles, Edit/Submit/View actions, and pagination.
-- **`/article-form.html` (`?id=<id>`)** — Create/edit article form with section dropdown, tag checkboxes, JPEG/PNG/WebP image upload (up to 2 MB) with preview, Submit for Review button, editor return note display, and revision history.
+- **`/my-articles.html`** — Lists the logged-in reporter's or editor's own articles with status badges, editor return note on returned articles, and pagination. Reporters get Edit/Submit on `draft`/`returned`; editors get Edit on any status and Publish on their own drafts.
+- **`/article-form.html` (`?id=<id>`)** — Create/edit article form with section dropdown, tag checkboxes, JPEG/PNG/WebP image upload (up to 2 MB) with preview, revision history, and role-specific actions:
+  - **Reporters:** Submit for Review button (saves unsaved changes first) and return note display; editable only in `draft` or `returned`.
+  - **Editors:** Can create drafts, edit any article in any status (shows `"You are editing <author>'s article."` banner for reporter articles), and publish their own drafts directly (no Submit button).
 
 ### Editor
 
-- **`/review-queue.html`** — Submitted articles queue with Approve & Publish button, Return with Note (required) form, preview links, and Regenerate RSS Feed button.
+- **`/review-queue.html`** — Submitted articles queue with Preview, Edit, Approve & Publish button, Return with Note (required) form, and Regenerate RSS Feed button.
 - **`/manage-sections.html`** — Create, rename/update, and delete sections.
 - **`/manage-tags.html`** — Create, rename, and delete tags.
 - **`/manage-users.html`** — Paginated user list with role assignment (`reader`, `reporter`, `editor`).
@@ -141,6 +143,7 @@ Public registration (`POST /api/auth/register`) **always** creates a `reader` ac
 Allowed status transitions:
 
 - `draft` → `submitted` (owner reporter)
+- `draft` → `published` (editor, **only** when the article's author is an editor) — sets `publishedAt` and regenerates `feed.xml`
 - `submitted` → `published` (editor) — sets `publishedAt` and regenerates `feed.xml`
 - `submitted` → `returned` (editor, requires non-empty `note`)
 - `returned` → `submitted` (owner reporter)
@@ -148,10 +151,10 @@ Allowed status transitions:
 Rules:
 
 - Hiding buttons in the UI is for usability only; the server enforces every role, ownership, and transition rule.
-- Reporters can only create, edit, upload images to, and submit **their own** articles.
-- Edits (content or image) are only allowed in `draft` or `returned` status (`409` otherwise).
-- Published articles cannot be edited directly (`409`).
-- Creating an article saves revision `v1`; every content or image edit saves a new `ArticleRevision`.
+- Reporters can only create, edit, upload images to, and submit **their own** articles, and only edit in `draft` or `returned` status (`409` otherwise).
+- Editors can create drafts (becoming the author), publish their own drafts directly, and rewrite any article (content or image) in any status without changing its `status` or `author`. Rewriting a `published` article regenerates the RSS feed and includes `feedUpdated` in the response.
+- Reporter-authored drafts must still go through submit and review (`409` if an editor tries to publish a reporter's draft directly).
+- Creating an article saves revision `v1`; every real content or image edit saves a new `ArticleRevision` with `editedBy` set to the acting user. Unchanged `PATCH` requests do not bump `currentVersion` or create a revision.
 - Invalid workflow transitions return `409 Conflict`.
 - Guests and readers only see `published` articles in search/list, single fetch, images, comments, and the RSS feed (`404` for unpublished items so existence isn't leaked).
 - Reporters also see their own unpublished articles. Editors see all articles.
@@ -201,10 +204,10 @@ Rules:
 | --- | --- | --- | --- |
 | `GET` | `/api/articles` | Public / Auth | List/search articles (role-scoped). Query params: `q`, `section` (id or slug), `tag` (id or slug), `author` (id), `status` (`draft` \| `submitted` \| `returned` \| `published`, intersected with role visibility), `publishedFrom`, `publishedTo`, `sort` (`publishedAt` \| `views`), `order` (`asc` \| `desc`), `page`, `limit` |
 | `GET` | `/api/articles/:id` | Public / Auth | Fetch one article (role-scoped). Counts views once per unique viewer on published articles |
-| `POST` | `/api/articles` | Reporter | Create a `draft` article (saves revision v1) |
-| `PATCH` | `/api/articles/:id` | Owner Reporter | Edit article in `draft` or `returned` (saves new revision) |
+| `POST` | `/api/articles` | Reporter / Editor | Create a `draft` article (saves revision v1) |
+| `PATCH` | `/api/articles/:id` | Owner Reporter / Editor | Reporters edit own `draft`/`returned`; editors rewrite any article in any status without changing status or author (returns `feedUpdated` when editing a published article). Saves a revision only when content changes |
 | `POST` | `/api/articles/:id/submit` | Owner Reporter | Transition `draft`/`returned` → `submitted` |
-| `POST` | `/api/articles/:id/publish` | Editor | Transition `submitted` → `published` (regenerates RSS feed) |
+| `POST` | `/api/articles/:id/publish` | Editor | Transition `submitted` → `published`, or `draft` → `published` for editor-authored drafts (returns `feedUpdated`) |
 | `POST` | `/api/articles/:id/return` | Editor | Transition `submitted` → `returned` (body: `{ "note": "..." }`) |
 | `GET` | `/api/articles/:id/revisions` | Owner Reporter / Editor | List article revision history |
 
@@ -212,7 +215,7 @@ Rules:
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| `PUT` | `/api/articles/:id/image` | Owner Reporter | Upload JPEG/PNG/WebP image up to 2 MB (`multipart/form-data`, field `image`, UUID filename, magic-byte verified). Only allowed in `draft`/`returned` |
+| `PUT` | `/api/articles/:id/image` | Owner Reporter / Editor | Upload JPEG/PNG/WebP image up to 2 MB (`multipart/form-data`, field `image`, UUID filename, magic-byte verified). Reporters only in `draft`/`returned`; editors in any status (returns `feedUpdated` when published) |
 | `GET` | `/api/articles/:id/image` | Public / Auth | Stream article image from disk (enforces same visibility rules as `GET /api/articles/:id`; uploads dir is not publicly mounted) |
 
 ### Comments

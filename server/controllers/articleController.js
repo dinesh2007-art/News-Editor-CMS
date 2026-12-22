@@ -106,6 +106,19 @@ function setOnPublishHook(fn) {
   onPublishHook = fn;
 }
 
+async function runPublishHook() {
+  if (typeof onPublishHook !== 'function') {
+    return true;
+  }
+  try {
+    await onPublishHook();
+    return true;
+  } catch (err) {
+    console.error('Failed to regenerate RSS feed after publish:', err);
+    return false;
+  }
+}
+
 const listArticles = asyncHandler(async (req, res) => {
   const { q, section, tag, author, status, publishedFrom, publishedTo, sort, order, page, limit } =
     req.query;
@@ -250,11 +263,12 @@ const updateArticle = asyncHandler(async (req, res) => {
     throw new AppError(404, 'Article not found');
   }
 
-  if (!isArticleOwner(article, req.user)) {
-    throw new AppError(403, 'You can only edit your own articles');
+  if (req.user.role !== 'editor') {
+    if (!isArticleOwner(article, req.user)) {
+      throw new AppError(403, 'You can only edit your own articles');
+    }
+    assertEditable(article.status);
   }
-
-  assertEditable(article.status);
 
   const uniqueTags = await verifyTaxonomyRefs({
     sectionId: req.body.section,
@@ -290,14 +304,22 @@ const updateArticle = asyncHandler(async (req, res) => {
     }
   }
 
+  let feedUpdated;
   if (hasChanged) {
     article.currentVersion += 1;
     await article.save();
     await saveRevision(article, req.user._id);
+    if (article.status === 'published') {
+      feedUpdated = await runPublishHook();
+    }
   }
 
   await article.populate(getArticlePopulate(req.user));
-  res.status(200).json({ article: serializeArticle(article, req.user) });
+  const response = { article: serializeArticle(article, req.user) };
+  if (feedUpdated !== undefined) {
+    response.feedUpdated = feedUpdated;
+  }
+  res.status(200).json(response);
 });
 
 const submitArticle = asyncHandler(async (req, res) => {
@@ -328,8 +350,26 @@ const submitArticle = asyncHandler(async (req, res) => {
 });
 
 const publishArticle = asyncHandler(async (req, res) => {
+  const existing = await Article.findById(req.params.id)
+    .populate({ path: 'author', select: 'role' })
+    .select('status author');
+  if (!existing) {
+    throw new AppError(404, 'Article not found');
+  }
+
+  const authorRole = existing.author && existing.author.role ? existing.author.role : null;
+  assertTransition(existing.status, 'published', {
+    actorRole: req.user.role,
+    authorRole,
+  });
+
+  const filter =
+    existing.status === 'draft' && authorRole === 'editor'
+      ? { _id: req.params.id, status: 'draft', author: existing.author._id }
+      : { _id: req.params.id, status: 'submitted' };
+
   const article = await Article.findOneAndUpdate(
-    { _id: req.params.id, status: 'submitted' },
+    filter,
     {
       $set: {
         status: 'published',
@@ -342,23 +382,21 @@ const publishArticle = asyncHandler(async (req, res) => {
   );
 
   if (!article) {
-    const existing = await Article.findById(req.params.id).select('status');
-    if (!existing) {
+    const latest = await Article.findById(req.params.id)
+      .populate({ path: 'author', select: 'role' })
+      .select('status author');
+    if (!latest) {
       throw new AppError(404, 'Article not found');
     }
-    assertTransition(existing.status, 'published');
+    const latestAuthorRole = latest.author && latest.author.role ? latest.author.role : null;
+    assertTransition(latest.status, 'published', {
+      actorRole: req.user.role,
+      authorRole: latestAuthorRole,
+    });
     throw new AppError(409, 'Invalid workflow transition');
   }
 
-  let feedUpdated = true;
-  if (typeof onPublishHook === 'function') {
-    try {
-      await onPublishHook();
-    } catch (err) {
-      feedUpdated = false;
-      console.error('Failed to regenerate RSS feed after publish:', err);
-    }
-  }
+  const feedUpdated = await runPublishHook();
 
   await article.populate(getArticlePopulate(req.user));
   res.status(200).json({ article: serializeArticle(article, req.user), feedUpdated });
@@ -419,10 +457,12 @@ const assertArticleImageEditable = asyncHandler(async (req, _res, next) => {
   if (!article) {
     throw new AppError(404, 'Article not found');
   }
-  if (!isArticleOwner(article, req.user)) {
-    throw new AppError(403, 'You can only upload images to your own articles');
+  if (req.user.role !== 'editor') {
+    if (!isArticleOwner(article, req.user)) {
+      throw new AppError(403, 'You can only upload images to your own articles');
+    }
+    assertEditable(article.status);
   }
-  assertEditable(article.status);
   req.article = article;
   next();
 });
@@ -452,8 +492,17 @@ const uploadArticleImage = asyncHandler(async (req, res) => {
 
   // Previous image files are kept on disk because older revisions reference them.
 
+  let feedUpdated;
+  if (article.status === 'published') {
+    feedUpdated = await runPublishHook();
+  }
+
   await article.populate(getArticlePopulate(req.user));
-  res.status(200).json({ article: serializeArticle(article, req.user) });
+  const response = { article: serializeArticle(article, req.user) };
+  if (feedUpdated !== undefined) {
+    response.feedUpdated = feedUpdated;
+  }
+  res.status(200).json(response);
 });
 
 const getArticleImage = asyncHandler(async (req, res, next) => {

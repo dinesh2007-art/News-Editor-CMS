@@ -30,6 +30,8 @@
     }
 
     if (user && user.role === 'editor') {
+      links.push(navLink('/my-articles.html', 'My Articles'));
+      links.push(navLink('/article-form.html', 'Write Article'));
       links.push(navLink('/review-queue.html', 'Review Queue'));
       links.push(navLink('/manage-sections.html', 'Sections'));
       links.push(navLink('/manage-tags.html', 'Tags'));

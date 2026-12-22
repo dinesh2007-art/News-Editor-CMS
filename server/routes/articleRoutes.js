@@ -95,14 +95,14 @@ router.get(
 router.post(
   '/',
   authenticate,
-  authorize('reporter'),
+  authorize('reporter', 'editor'),
   validate(createArticleSchema),
   articleController.createArticle
 );
 router.patch(
   '/:id',
   authenticate,
-  authorize('reporter'),
+  authorize('reporter', 'editor'),
   validate(idParamsSchema, 'params'),
   validate(updateArticleSchema),
   articleController.updateArticle
@@ -142,7 +142,7 @@ router.get(
 router.put(
   '/:id/image',
   authenticate,
-  authorize('reporter'),
+  authorize('reporter', 'editor'),
   validate(idParamsSchema, 'params'),
   articleController.assertArticleImageEditable,
   uploadSingleImage,

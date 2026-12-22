@@ -165,6 +165,11 @@ document.addEventListener('DOMContentLoaded', async () => {
           className: 'btn btn-secondary btn-sm',
           text: 'Preview Full Article',
         }),
+        el('a', {
+          href: `/article-form.html?id=${encodeURIComponent(article._id)}`,
+          className: 'btn btn-secondary btn-sm',
+          text: 'Edit',
+        }),
         approveBtn,
         toggleReturnBtn
       ),

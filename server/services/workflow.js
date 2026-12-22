@@ -3,7 +3,7 @@ const { AppError } = require('../middleware/errorHandler');
 const EDITABLE_STATUSES = new Set(['draft', 'returned']);
 
 const ALLOWED_TRANSITIONS = Object.freeze({
-  draft: new Set(['submitted']),
+  draft: new Set(['submitted', 'published']),
   submitted: new Set(['published', 'returned']),
   returned: new Set(['submitted']),
   published: new Set([]),
@@ -18,13 +18,20 @@ function assertEditable(status) {
   }
 }
 
-function assertTransition(fromStatus, toStatus) {
+function assertTransition(fromStatus, toStatus, { actorRole, authorRole } = {}) {
   const allowed = ALLOWED_TRANSITIONS[fromStatus];
   if (!allowed || !allowed.has(toStatus)) {
     throw new AppError(
       409,
       `Invalid workflow transition from '${fromStatus}' to '${toStatus}'`
     );
+  }
+  if (
+    fromStatus === 'draft' &&
+    toStatus === 'published' &&
+    (actorRole !== 'editor' || authorRole !== 'editor')
+  ) {
+    throw new AppError(409, 'Only editor-authored drafts can be published directly');
   }
 }
 

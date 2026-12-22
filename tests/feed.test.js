@@ -245,4 +245,33 @@ describe('Streaming RSS XML Feed', () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it('regenerates the RSS feed when an editor rewrites a published article', async () => {
+    const editor = await createUserWithToken({ role: 'editor', name: 'Lead Editor' });
+    const section = await Section.create({ name: 'World', slug: 'world' });
+
+    const created = await request(app)
+      .post('/api/articles')
+      .set('Authorization', `Bearer ${editor.token}`)
+      .send({ headline: 'Initial Headline', body: 'Initial body', section: section._id.toString() });
+    const id = created.body.article._id;
+
+    const pubRes = await request(app)
+      .post(`/api/articles/${id}/publish`)
+      .set('Authorization', `Bearer ${editor.token}`);
+    expect(pubRes.status).toBe(200);
+    expect(fs.readFileSync(tempFeedPath, 'utf8')).toContain('<title>Initial Headline</title>');
+
+    const rewriteRes = await request(app)
+      .patch(`/api/articles/${id}`)
+      .set('Authorization', `Bearer ${editor.token}`)
+      .send({ headline: 'Rewritten Headline', body: 'Rewritten body' });
+    expect(rewriteRes.status).toBe(200);
+    expect(rewriteRes.body.feedUpdated).toBe(true);
+
+    const xml = fs.readFileSync(tempFeedPath, 'utf8');
+    expect(xml).toContain('<title>Rewritten Headline</title>');
+    expect(xml).toContain('<description>Rewritten body</description>');
+    expect(xml).not.toContain('<title>Initial Headline</title>');
+  });
 });

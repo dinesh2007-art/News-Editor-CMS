@@ -136,8 +136,8 @@ describe('Article Image Uploads & Protected Serving', () => {
     const section = await Section.create({ name: 'World', slug: 'world' });
     const id = await createDraftArticle(rep1.token, section._id.toString());
 
-    // rep2 & reader & editor cannot upload
-    for (const actor of [rep2, reader, editor]) {
+    // rep2 & reader cannot upload
+    for (const actor of [rep2, reader]) {
       const blocked = await request(app)
         .put(`/api/articles/${id}/image`)
         .set('Authorization', `Bearer ${actor.token}`)
@@ -145,6 +145,13 @@ describe('Article Image Uploads & Protected Serving', () => {
       expect(blocked.status).toBe(403);
     }
     expect(fs.readdirSync(tempUploadDir)).toHaveLength(0);
+
+    // editor CAN upload/replace image on rep1's article
+    const edUp = await request(app)
+      .put(`/api/articles/${id}/image`)
+      .set('Authorization', `Bearer ${editor.token}`)
+      .attach('image', VALID_JPEG, { filename: 'ed.jpg', contentType: 'image/jpeg' });
+    expect(edUp.status).toBe(200);
 
     // rep1 uploads image while in draft
     const up = await request(app)

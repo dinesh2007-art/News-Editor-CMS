@@ -28,6 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const imagePreviewContainer = document.getElementById('image-preview-container');
   const saveBtn = document.getElementById('save-btn');
   const submitReviewBtn = document.getElementById('submit-review-btn');
+  const publishBtn = document.getElementById('publish-btn');
   const revisionsSection = document.getElementById('revisions-section');
   const revisionsList = document.getElementById('revisions-list');
 
@@ -38,11 +39,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await refreshCurrentUser();
   if (window.Nav) window.Nav.renderNavbar();
-  const user = requireRole(['reporter'], msgBox);
+  const user = requireRole(['reporter', 'editor'], msgBox);
   if (!user) {
     form.classList.add('hidden');
     return;
   }
+  const isEditor = user.role === 'editor';
 
   function setImagePreview(src) {
     clearEl(imagePreviewContainer);
@@ -101,15 +103,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   function setActionButtonsDisabled(disabled) {
     saveBtn.disabled = disabled;
     submitReviewBtn.disabled = disabled;
+    publishBtn.disabled = disabled;
   }
 
   function restoreActionButtons() {
     const canEdit =
-      !currentArticle || currentArticle.status === 'draft' || currentArticle.status === 'returned';
+      isEditor ||
+      !currentArticle ||
+      currentArticle.status === 'draft' ||
+      currentArticle.status === 'returned';
     saveBtn.disabled = !canEdit;
     saveBtn.textContent = articleId ? 'Save Changes' : 'Save Draft';
     submitReviewBtn.disabled = !canEdit;
     submitReviewBtn.textContent = 'Submit for Review';
+    publishBtn.disabled = false;
+    publishBtn.textContent = 'Publish';
   }
 
   function setFormDisabled(disabled) {
@@ -224,19 +232,40 @@ document.addEventListener('DOMContentLoaded', async () => {
         );
       }
 
-      const canEdit = article.status === 'draft' || article.status === 'returned';
+      const isOwner = Boolean(article.author && article.author._id === user._id);
+      const canEdit = isEditor || article.status === 'draft' || article.status === 'returned';
       setFormDisabled(!canEdit);
 
-      if (canEdit) {
-        submitReviewBtn.classList.remove('hidden');
-      } else {
-        submitReviewBtn.classList.add('hidden');
+      if (isEditor && !isOwner) {
+        const authorName = article.author && article.author.name ? article.author.name : 'a reporter';
         statusBanner.appendChild(
           el('div', {
             className: 'alert alert-info mt-1',
-            text: `Articles in '${article.status}' status cannot be edited directly.`,
+            text: `You are editing ${authorName}'s article.`,
           })
         );
+      }
+
+      if (isEditor) {
+        submitReviewBtn.classList.add('hidden');
+        if (article.status === 'draft' && isOwner) {
+          publishBtn.classList.remove('hidden');
+        } else {
+          publishBtn.classList.add('hidden');
+        }
+      } else {
+        publishBtn.classList.add('hidden');
+        if (canEdit) {
+          submitReviewBtn.classList.remove('hidden');
+        } else {
+          submitReviewBtn.classList.add('hidden');
+          statusBanner.appendChild(
+            el('div', {
+              className: 'alert alert-info mt-1',
+              text: `Articles in '${article.status}' status cannot be edited directly.`,
+            })
+          );
+        }
       }
 
       if (article.image && article.image.filename) {
@@ -283,6 +312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     let savedArticle = currentArticle;
+    let lastFeedUpdated;
     if (!articleId) {
       const res = await request('/api/articles', {
         method: 'POST',
@@ -297,6 +327,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         body: payload,
       });
       savedArticle = res.article;
+      if (res.feedUpdated !== undefined) lastFeedUpdated = res.feedUpdated;
     }
 
     if (imageFile) {
@@ -307,6 +338,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         body: fd,
       });
       savedArticle = imgRes.article;
+      if (imgRes.feedUpdated !== undefined) lastFeedUpdated = imgRes.feedUpdated;
       imageInput.value = '';
     }
 
@@ -317,7 +349,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await loadExistingArticle(articleId);
     }
 
-    return savedArticle;
+    return { article: savedArticle, feedUpdated: lastFeedUpdated };
   }
 
   form.addEventListener('submit', async (e) => {
@@ -328,8 +360,56 @@ document.addEventListener('DOMContentLoaded', async () => {
     saveBtn.textContent = 'Saving...';
 
     try {
-      await saveArticle({ reloadAfter: true });
-      showMessage(msgBox, 'success', 'Article saved.');
+      const { feedUpdated } = await saveArticle({ reloadAfter: true });
+      if (feedUpdated === false) {
+        showMessage(
+          msgBox,
+          'warning',
+          'Article saved, but the RSS feed could not be updated. Use Regenerate RSS Feed to retry.'
+        );
+      } else {
+        showMessage(msgBox, 'success', 'Article saved.');
+      }
+      restoreActionButtons();
+    } catch (err) {
+      showMessage(msgBox, 'error', err.message);
+      restoreActionButtons();
+    }
+  });
+
+  publishBtn.addEventListener('click', async () => {
+    if (!articleId || !isEditor) return;
+    showMessage(msgBox, null);
+
+    const payload = getCurrentPayload();
+    const needsSave = hasContentChanges(payload) || hasPendingImage();
+
+    setActionButtonsDisabled(true);
+
+    try {
+      if (needsSave) {
+        if (!form.reportValidity()) {
+          restoreActionButtons();
+          return;
+        }
+        saveBtn.textContent = 'Saving...';
+        publishBtn.textContent = 'Saving...';
+        await saveArticle({ reloadAfter: false });
+      }
+
+      publishBtn.textContent = 'Publishing...';
+      const res = await request(`/api/articles/${encodeURIComponent(articleId)}/publish`, {
+        method: 'POST',
+      });
+      if (res && res.feedUpdated === false) {
+        flashMessage(
+          'warning',
+          'Published, but the RSS feed could not be updated. Use Regenerate RSS Feed to retry.'
+        );
+      } else {
+        flashMessage('success', `Published "${res.article.headline}".`);
+      }
+      window.location.href = '/my-articles.html';
     } catch (err) {
       showMessage(msgBox, 'error', err.message);
       restoreActionButtons();

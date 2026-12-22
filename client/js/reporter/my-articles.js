@@ -18,13 +18,39 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await refreshCurrentUser();
   if (window.Nav) window.Nav.renderNavbar();
-  const user = requireRole(['reporter'], msgBox);
+  const user = requireRole(['reporter', 'editor'], msgBox);
   if (!user) {
     loadingEl.classList.add('hidden');
     return;
   }
+  const isEditor = user.role === 'editor';
 
   let currentPage = 1;
+
+  async function publishDraft(article, btn) {
+    showMessage(msgBox, null);
+    btn.disabled = true;
+    btn.textContent = 'Publishing...';
+    try {
+      const res = await request(`/api/articles/${encodeURIComponent(article._id)}/publish`, {
+        method: 'POST',
+      });
+      if (res && res.feedUpdated === false) {
+        showMessage(
+          msgBox,
+          'warning',
+          'Published, but the RSS feed could not be updated. Use Regenerate RSS Feed to retry.'
+        );
+      } else {
+        showMessage(msgBox, 'success', `Published "${article.headline}".`);
+      }
+      await loadMyArticles(currentPage);
+    } catch (err) {
+      showMessage(msgBox, 'error', err.message);
+      btn.disabled = false;
+      btn.textContent = 'Publish';
+    }
+  }
 
   async function submitArticle(article, btn) {
     showMessage(msgBox, null);
@@ -44,7 +70,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderItem(article) {
-    const canEdit = article.status === 'draft' || article.status === 'returned';
+    const canEdit = isEditor || article.status === 'draft' || article.status === 'returned';
     const actions = [
       el('a', {
         href: `/article.html?id=${encodeURIComponent(article._id)}`,
@@ -61,13 +87,25 @@ document.addEventListener('DOMContentLoaded', async () => {
           text: 'Edit',
         })
       );
-      const submitBtn = el('button', {
-        type: 'button',
-        className: 'btn btn-primary btn-sm',
-        text: 'Submit',
-      });
-      submitBtn.addEventListener('click', () => submitArticle(article, submitBtn));
-      actions.push(submitBtn);
+      if (isEditor) {
+        if (article.status === 'draft') {
+          const publishBtn = el('button', {
+            type: 'button',
+            className: 'btn btn-success btn-sm',
+            text: 'Publish',
+          });
+          publishBtn.addEventListener('click', () => publishDraft(article, publishBtn));
+          actions.push(publishBtn);
+        }
+      } else {
+        const submitBtn = el('button', {
+          type: 'button',
+          className: 'btn btn-primary btn-sm',
+          text: 'Submit',
+        });
+        submitBtn.addEventListener('click', () => submitArticle(article, submitBtn));
+        actions.push(submitBtn);
+      }
     }
 
     const bodyChildren = [
