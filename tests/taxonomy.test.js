@@ -1,5 +1,6 @@
 const request = require('supertest');
 const createApp = require('../server/app');
+const { Article } = require('../server/models/Article');
 const { connectTestDB, clearTestDB, disconnectTestDB } = require('./helpers/testDb');
 const { createUserWithToken } = require('./helpers/authHelper');
 
@@ -174,6 +175,66 @@ describe('Sections & Tags', () => {
       expect(delRes.status).toBe(204);
 
       expect((await request(app).get(`/api/tags/${tagId}`)).status).toBe(404);
+    });
+
+    it('blocks deleting sections and tags referenced by articles (409), allows once unreferenced (204)', async () => {
+      const editor = await createUserWithToken({ role: 'editor' });
+      const rep = await createUserWithToken({ role: 'reporter' });
+
+      const secRes = await request(app)
+        .post('/api/sections')
+        .set('Authorization', `Bearer ${editor.token}`)
+        .send({ name: 'Business' });
+      const tagRes = await request(app)
+        .post('/api/tags')
+        .set('Authorization', `Bearer ${editor.token}`)
+        .send({ name: 'Markets' });
+
+      const sectionId = secRes.body.section._id;
+      const tagId = tagRes.body.tag._id;
+
+      const article = await Article.create({
+        headline: 'Market Update',
+        body: 'Stocks rose today.',
+        section: sectionId,
+        tags: [tagId],
+        author: rep.user._id,
+        status: 'draft',
+      });
+
+      // Blocked while referenced -> 409
+      expect(
+        (
+          await request(app)
+            .delete(`/api/sections/${sectionId}`)
+            .set('Authorization', `Bearer ${editor.token}`)
+        ).status
+      ).toBe(409);
+      expect(
+        (
+          await request(app)
+            .delete(`/api/tags/${tagId}`)
+            .set('Authorization', `Bearer ${editor.token}`)
+        ).status
+      ).toBe(409);
+
+      // Remove article -> now deletes succeed with 204
+      await Article.findByIdAndDelete(article._id);
+
+      expect(
+        (
+          await request(app)
+            .delete(`/api/sections/${sectionId}`)
+            .set('Authorization', `Bearer ${editor.token}`)
+        ).status
+      ).toBe(204);
+      expect(
+        (
+          await request(app)
+            .delete(`/api/tags/${tagId}`)
+            .set('Authorization', `Bearer ${editor.token}`)
+        ).status
+      ).toBe(204);
     });
   });
 });

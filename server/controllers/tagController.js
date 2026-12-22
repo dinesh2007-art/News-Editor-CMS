@@ -1,4 +1,5 @@
 const Tag = require('../models/Tag');
+const { Article } = require('../models/Article');
 const { AppError } = require('../middleware/errorHandler');
 const asyncHandler = require('../utils/asyncHandler');
 const slugify = require('../utils/slugify');
@@ -45,10 +46,15 @@ const updateTag = asyncHandler(async (req, res) => {
 });
 
 const deleteTag = asyncHandler(async (req, res) => {
-  const tag = await Tag.findByIdAndDelete(req.params.id);
+  const tag = await Tag.findById(req.params.id);
   if (!tag) {
     throw new AppError(404, 'Tag not found');
   }
+  const inUse = await Article.exists({ tags: tag._id });
+  if (inUse) {
+    throw new AppError(409, 'Cannot delete tag while articles still reference it');
+  }
+  await tag.deleteOne();
   res.status(204).send();
 });
 

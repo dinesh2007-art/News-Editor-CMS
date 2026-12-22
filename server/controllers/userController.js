@@ -132,17 +132,26 @@ const assignRole = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { role } = req.body;
 
-  const user = await User.findByIdAndUpdate(
-    id,
-    { role },
-    { new: true, runValidators: true }
-  );
+  if (req.user._id.toString() === id) {
+    throw new AppError(409, 'Editors cannot change their own role');
+  }
 
-  if (!user) {
+  const target = await User.findById(id);
+  if (!target) {
     throw new AppError(404, 'User not found');
   }
 
-  res.status(200).json({ user });
+  if (target.role === 'editor' && role !== 'editor') {
+    const editorCount = await User.countDocuments({ role: 'editor' });
+    if (editorCount <= 1) {
+      throw new AppError(409, 'Cannot remove the last editor account');
+    }
+  }
+
+  target.role = role;
+  await target.save();
+
+  res.status(200).json({ user: target });
 });
 
 module.exports = {

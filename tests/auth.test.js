@@ -6,6 +6,8 @@ const config = require('../server/config/env');
 const createApp = require('../server/app');
 const { User } = require('../server/models/User');
 const { seedEditor } = require('../server/seeds/seedEditor');
+const { seedReporter } = require('../server/seeds/seedReporter');
+const { assignRole } = require('../server/controllers/userController');
 const { connectTestDB, clearTestDB, disconnectTestDB } = require('./helpers/testDb');
 const { createUserWithToken } = require('./helpers/authHelper');
 
@@ -174,6 +176,23 @@ describe('Auth & Users', () => {
       expect(second.created).toBe(false);
     });
 
+    it('seeds a reporter idempotently', async () => {
+      const first = await seedReporter({
+        name: 'Staff Reporter',
+        email: 'staff@example.com',
+        password: 'StrongPassword123!',
+      });
+      expect(first.created).toBe(true);
+      expect(first.user.role).toBe('reporter');
+
+      const second = await seedReporter({
+        name: 'Staff Reporter',
+        email: 'staff@example.com',
+        password: 'StrongPassword123!',
+      });
+      expect(second.created).toBe(false);
+    });
+
     it('allows only editors to list users and assign roles', async () => {
       const editor = await createUserWithToken({ role: 'editor' });
       const reporter = await createUserWithToken({ role: 'reporter' });
@@ -270,6 +289,45 @@ describe('Auth & Users', () => {
       expect(bySpecial.status).toBe(200);
       expect(bySpecial.body.data).toHaveLength(1);
       expect(bySpecial.body.data[0].email).toBe('alice.writer@example.com');
+    });
+
+    it('prevents an editor from changing their own role or leaving zero editors', async () => {
+      const editor = await createUserWithToken({
+        name: 'Sole Editor',
+        email: 'sole@example.com',
+        role: 'editor',
+      });
+
+      // Self-change blocked -> 409
+      const selfRes = await request(app)
+        .patch(`/api/users/${editor.user._id}/role`)
+        .set('Authorization', `Bearer ${editor.token}`)
+        .send({ role: 'reporter' });
+      expect(selfRes.status).toBe(409);
+
+      // Even if triggered by a different actor ID, removing the last editor is blocked -> 409
+      const fakeReq = {
+        params: { id: editor.user._id.toString() },
+        body: { role: 'reader' },
+        user: { _id: '000000000000000000000001', role: 'editor' },
+      };
+      const fakeRes = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+      const err = await new Promise((resolve) => assignRole(fakeReq, fakeRes, resolve));
+      expect(err).toBeTruthy();
+      expect(err.statusCode).toBe(409);
+
+      // With two editors, one editor CAN demote the other -> 200
+      const editor2 = await createUserWithToken({
+        name: 'Second Editor',
+        email: 'second@example.com',
+        role: 'editor',
+      });
+      const demoteRes = await request(app)
+        .patch(`/api/users/${editor2.user._id}/role`)
+        .set('Authorization', `Bearer ${editor.token}`)
+        .send({ role: 'reporter' });
+      expect(demoteRes.status).toBe(200);
+      expect(demoteRes.body.user.role).toBe('reporter');
     });
   });
 

@@ -1,7 +1,9 @@
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 const fs = require('fs');
 const { Article } = require('../models/Article');
 const ArticleRevision = require('../models/ArticleRevision');
+const ArticleView = require('../models/ArticleView');
 const Section = require('../models/Section');
 const Tag = require('../models/Tag');
 const { User } = require('../models/User');
@@ -22,12 +24,43 @@ const {
   buildVisibilityFilter,
 } = require('../services/workflow');
 
-const ARTICLE_POPULATE = [
-  { path: 'author', select: 'name email role' },
-  { path: 'section', select: 'name slug' },
-  { path: 'tags', select: 'name slug' },
-  { path: 'reviewedBy', select: 'name email role' },
-];
+function getArticlePopulate(user) {
+  const userSelect =
+    user && (user.role === 'editor' || user.role === 'reporter')
+      ? 'name email role'
+      : 'name';
+
+  return [
+    { path: 'author', select: userSelect },
+    { path: 'section', select: 'name slug' },
+    { path: 'tags', select: 'name slug' },
+    { path: 'reviewedBy', select: userSelect },
+  ];
+}
+
+function sanitizeUserRef(ref, currentUser) {
+  if (!ref || typeof ref !== 'object') return ref;
+  if (currentUser && currentUser.role === 'editor') return ref;
+  const refId = ref._id ? ref._id.toString() : '';
+  const currentId = currentUser && currentUser._id ? currentUser._id.toString() : '';
+  if (currentUser && currentUser.role === 'reporter' && refId && refId === currentId) {
+    return ref;
+  }
+  const copy = Object.assign({}, ref);
+  delete copy.email;
+  return copy;
+}
+
+function serializeArticle(articleDoc, user) {
+  const obj = typeof articleDoc.toObject === 'function' ? articleDoc.toObject() : Object.assign({}, articleDoc);
+  if (obj.author) {
+    obj.author = sanitizeUserRef(obj.author, user);
+  }
+  if (obj.reviewedBy) {
+    obj.reviewedBy = sanitizeUserRef(obj.reviewedBy, user);
+  }
+  return obj;
+}
 
 async function verifyTaxonomyRefs({ sectionId, tagIds }) {
   if (sectionId !== undefined) {
@@ -133,15 +166,41 @@ const listArticles = asyncHandler(async (req, res) => {
   const skip = (page - 1) * limit;
 
   const [articles, total] = await Promise.all([
-    Article.find(filter).populate(ARTICLE_POPULATE).sort(sortSpec).skip(skip).limit(limit),
+    Article.find(filter).populate(getArticlePopulate(req.user)).sort(sortSpec).skip(skip).limit(limit),
     Article.countDocuments(filter),
   ]);
 
   res.status(200).json({
-    data: articles,
+    data: articles.map((a) => serializeArticle(a, req.user)),
     pagination: buildPagination(page, limit, total),
   });
 });
+
+function buildViewerKey(req) {
+  if (req.user && req.user._id) {
+    return `user:${req.user._id.toString()}`;
+  }
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const ua = req.headers['user-agent'] || '';
+  const hash = crypto.createHash('sha256').update(`${ip}|${ua}`).digest('hex');
+  return `guest:${hash}`;
+}
+
+async function recordUniqueView(articleId, viewerKey) {
+  try {
+    const result = await ArticleView.updateOne(
+      { article: articleId, viewerKey },
+      { $setOnInsert: { article: articleId, viewerKey } },
+      { upsert: true }
+    );
+    return result.upsertedCount > 0;
+  } catch (err) {
+    if (err.code === 11000) {
+      return false;
+    }
+    throw err;
+  }
+}
 
 const getArticle = asyncHandler(async (req, res) => {
   const existing = await Article.findById(req.params.id);
@@ -151,15 +210,18 @@ const getArticle = asyncHandler(async (req, res) => {
 
   let article = existing;
   if (existing.status === 'published') {
-    article = await Article.findByIdAndUpdate(
-      existing._id,
-      { $inc: { views: 1 } },
-      { new: true }
-    );
+    const isNewView = await recordUniqueView(existing._id, buildViewerKey(req));
+    if (isNewView) {
+      article = await Article.findByIdAndUpdate(
+        existing._id,
+        { $inc: { views: 1 } },
+        { new: true }
+      );
+    }
   }
 
-  await article.populate(ARTICLE_POPULATE);
-  res.status(200).json({ article });
+  await article.populate(getArticlePopulate(req.user));
+  res.status(200).json({ article: serializeArticle(article, req.user) });
 });
 
 const createArticle = asyncHandler(async (req, res) => {
@@ -177,9 +239,9 @@ const createArticle = asyncHandler(async (req, res) => {
   });
 
   await saveRevision(article, req.user._id);
-  await article.populate(ARTICLE_POPULATE);
+  await article.populate(getArticlePopulate(req.user));
 
-  res.status(201).json({ article });
+  res.status(201).json({ article: serializeArticle(article, req.user) });
 });
 
 const updateArticle = asyncHandler(async (req, res) => {
@@ -208,67 +270,97 @@ const updateArticle = asyncHandler(async (req, res) => {
   await article.save();
 
   await saveRevision(article, req.user._id);
-  await article.populate(ARTICLE_POPULATE);
+  await article.populate(getArticlePopulate(req.user));
 
-  res.status(200).json({ article });
+  res.status(200).json({ article: serializeArticle(article, req.user) });
 });
 
 const submitArticle = asyncHandler(async (req, res) => {
-  const article = await Article.findById(req.params.id);
+  const article = await Article.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      author: req.user._id,
+      status: { $in: ['draft', 'returned'] },
+    },
+    { $set: { status: 'submitted' } },
+    { new: true }
+  );
+
   if (!article) {
-    throw new AppError(404, 'Article not found');
+    const existing = await Article.findById(req.params.id).select('author status');
+    if (!existing) {
+      throw new AppError(404, 'Article not found');
+    }
+    if (!isArticleOwner(existing, req.user)) {
+      throw new AppError(403, 'You can only submit your own articles');
+    }
+    assertTransition(existing.status, 'submitted');
+    throw new AppError(409, 'Invalid workflow transition');
   }
 
-  if (!isArticleOwner(article, req.user)) {
-    throw new AppError(403, 'You can only submit your own articles');
-  }
-
-  assertTransition(article.status, 'submitted');
-
-  article.status = 'submitted';
-  await article.save();
-  await article.populate(ARTICLE_POPULATE);
-
-  res.status(200).json({ article });
+  await article.populate(getArticlePopulate(req.user));
+  res.status(200).json({ article: serializeArticle(article, req.user) });
 });
 
 const publishArticle = asyncHandler(async (req, res) => {
-  const article = await Article.findById(req.params.id);
+  const article = await Article.findOneAndUpdate(
+    { _id: req.params.id, status: 'submitted' },
+    {
+      $set: {
+        status: 'published',
+        publishedAt: new Date(),
+        reviewedBy: req.user._id,
+        returnNote: null,
+      },
+    },
+    { new: true }
+  );
+
   if (!article) {
-    throw new AppError(404, 'Article not found');
+    const existing = await Article.findById(req.params.id).select('status');
+    if (!existing) {
+      throw new AppError(404, 'Article not found');
+    }
+    assertTransition(existing.status, 'published');
+    throw new AppError(409, 'Invalid workflow transition');
   }
-
-  assertTransition(article.status, 'published');
-
-  article.status = 'published';
-  article.publishedAt = new Date();
-  article.reviewedBy = req.user._id;
-  article.returnNote = null;
-  await article.save();
 
   if (typeof onPublishHook === 'function') {
-    await onPublishHook();
+    try {
+      await onPublishHook();
+    } catch (err) {
+      console.error('Failed to regenerate RSS feed after publish:', err);
+    }
   }
 
-  await article.populate(ARTICLE_POPULATE);
-  res.status(200).json({ article });
+  await article.populate(getArticlePopulate(req.user));
+  res.status(200).json({ article: serializeArticle(article, req.user) });
 });
 
 const returnArticle = asyncHandler(async (req, res) => {
-  const article = await Article.findById(req.params.id);
+  const article = await Article.findOneAndUpdate(
+    { _id: req.params.id, status: 'submitted' },
+    {
+      $set: {
+        status: 'returned',
+        returnNote: req.body.note,
+        reviewedBy: req.user._id,
+      },
+    },
+    { new: true }
+  );
+
   if (!article) {
-    throw new AppError(404, 'Article not found');
+    const existing = await Article.findById(req.params.id).select('status');
+    if (!existing) {
+      throw new AppError(404, 'Article not found');
+    }
+    assertTransition(existing.status, 'returned');
+    throw new AppError(409, 'Invalid workflow transition');
   }
 
-  assertTransition(article.status, 'returned');
-
-  article.status = 'returned';
-  article.returnNote = req.body.note;
-  article.reviewedBy = req.user._id;
-  await article.save();
-
-  await article.populate(ARTICLE_POPULATE);
-  res.status(200).json({ article });
+  await article.populate(getArticlePopulate(req.user));
+  res.status(200).json({ article: serializeArticle(article, req.user) });
 });
 
 const getArticleRevisions = asyncHandler(async (req, res) => {
@@ -320,7 +412,6 @@ const uploadArticleImage = asyncHandler(async (req, res) => {
   }
 
   const article = req.article;
-  const previousImage = article.image ? article.image.filename : null;
 
   article.image = {
     filename: req.file.filename,
@@ -332,13 +423,10 @@ const uploadArticleImage = asyncHandler(async (req, res) => {
 
   await saveRevision(article, req.user._id);
 
-  // Keep previous files only if referenced? We remove replaced files only if no revision uses them,
-  // or keep revisions' historical image metadata clean — let's remove unreferenced old file?
-  // Wait: if we keep revision snapshots referencing old images, do NOT delete previousImage while revisions exist.
-  void previousImage;
+  // Previous image files are kept on disk because older revisions reference them.
 
-  await article.populate(ARTICLE_POPULATE);
-  res.status(200).json({ article });
+  await article.populate(getArticlePopulate(req.user));
+  res.status(200).json({ article: serializeArticle(article, req.user) });
 });
 
 const getArticleImage = asyncHandler(async (req, res, next) => {

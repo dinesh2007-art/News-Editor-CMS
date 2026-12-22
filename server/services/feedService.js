@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Transform } = require('stream');
@@ -30,7 +31,7 @@ class RssItemTransform extends Transform {
 
   _buildItem(article) {
     const id = article._id.toString();
-    const link = `${this.siteUrl}/api/articles/${id}`;
+    const link = `${this.siteUrl}/article.html?id=${id}`;
     const pubDate = article.publishedAt
       ? new Date(article.publishedAt).toUTCString()
       : new Date().toUTCString();
@@ -83,7 +84,7 @@ class RssItemTransform extends Transform {
 async function generateFeedFile(outputPath = config.feedPath) {
   const dir = path.dirname(outputPath);
   fs.mkdirSync(dir, { recursive: true });
-  const tempPath = `${outputPath}.tmp`;
+  const tempPath = `${outputPath}.${process.pid}.${Date.now()}.${crypto.randomUUID()}.tmp`;
 
   const cursor = Article.find({ status: 'published' })
     .sort({ publishedAt: -1 })

@@ -1,4 +1,5 @@
 const Section = require('../models/Section');
+const { Article } = require('../models/Article');
 const { AppError } = require('../middleware/errorHandler');
 const asyncHandler = require('../utils/asyncHandler');
 const slugify = require('../utils/slugify');
@@ -52,10 +53,15 @@ const updateSection = asyncHandler(async (req, res) => {
 });
 
 const deleteSection = asyncHandler(async (req, res) => {
-  const section = await Section.findByIdAndDelete(req.params.id);
+  const section = await Section.findById(req.params.id);
   if (!section) {
     throw new AppError(404, 'Section not found');
   }
+  const inUse = await Article.exists({ section: section._id });
+  if (inUse) {
+    throw new AppError(409, 'Cannot delete section while articles still reference it');
+  }
+  await section.deleteOne();
   res.status(204).send();
 });
 

@@ -11,11 +11,16 @@ function requireEnv(name) {
   return value;
 }
 
+const jwtSecret = requireEnv('JWT_SECRET');
+if (jwtSecret.length < 32) {
+  throw new Error('JWT_SECRET must be at least 32 characters long');
+}
+
 const config = {
   port: Number(process.env.PORT) || 3000,
   nodeEnv: process.env.NODE_ENV || 'development',
   mongodbUri: process.env.MONGODB_URI || '',
-  jwtSecret: requireEnv('JWT_SECRET'),
+  jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS) || 10,
   uploadDir: path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads'),
@@ -27,6 +32,11 @@ const config = {
     name: process.env.SEED_EDITOR_NAME || '',
     email: process.env.SEED_EDITOR_EMAIL || '',
     password: process.env.SEED_EDITOR_PASSWORD || '',
+  },
+  seedReporter: {
+    name: process.env.SEED_REPORTER_NAME || '',
+    email: process.env.SEED_REPORTER_EMAIL || '',
+    password: process.env.SEED_REPORTER_PASSWORD || '',
   },
 };
 

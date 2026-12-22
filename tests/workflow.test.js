@@ -272,4 +272,31 @@ describe('Editorial Workflow & Role Matrix', () => {
       ).toBe(403);
     }
   });
+
+  it('handles concurrent publish requests atomically so only one editor succeeds', async () => {
+    const { editor, rep1, section } = await setupFixtures();
+    const editor2 = await createUserWithToken({ role: 'editor', email: 'ed2@example.com' });
+
+    const created = await request(app)
+      .post('/api/articles')
+      .set('Authorization', `Bearer ${rep1.token}`)
+      .send({ headline: 'Race Story', body: 'Body', section: section._id.toString() });
+    const id = created.body.article._id;
+
+    await request(app)
+      .post(`/api/articles/${id}/submit`)
+      .set('Authorization', `Bearer ${rep1.token}`);
+
+    const [res1, res2] = await Promise.all([
+      request(app)
+        .post(`/api/articles/${id}/publish`)
+        .set('Authorization', `Bearer ${editor.token}`),
+      request(app)
+        .post(`/api/articles/${id}/publish`)
+        .set('Authorization', `Bearer ${editor2.token}`),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([200, 409]);
+  });
 });

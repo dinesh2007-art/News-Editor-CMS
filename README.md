@@ -58,12 +58,15 @@ news-editor/
    | --- | --- |
    | `PORT` | HTTP port (default `3000`) |
    | `MONGODB_URI` | MongoDB connection string |
-   | `JWT_SECRET` | Secret key used to sign/verify JWTs (required, no default) |
+   | `JWT_SECRET` | Secret key used to sign/verify JWTs (required, minimum 32 characters) |
    | `JWT_EXPIRES_IN` | Token lifetime (default `1d`) |
    | `BCRYPT_ROUNDS` | bcrypt salt rounds (default `10`) |
    | `SEED_EDITOR_NAME` | Initial editor display name |
    | `SEED_EDITOR_EMAIL` | Initial editor email |
    | `SEED_EDITOR_PASSWORD` | Initial editor password |
+   | `SEED_REPORTER_NAME` | Initial reporter display name (optional seed) |
+   | `SEED_REPORTER_EMAIL` | Initial reporter email (optional seed) |
+   | `SEED_REPORTER_PASSWORD` | Initial reporter password (optional seed) |
    | `UPLOAD_DIR` | Disk directory for uploaded images (default `uploads`) |
    | `FEED_PATH` | Output path for RSS XML feed file (default `feeds/feed.xml`) |
    | `SITE_URL` | Base URL used in RSS `<link>` and `<guid>` |
@@ -72,10 +75,11 @@ news-editor/
 
 3. Make sure MongoDB is running (local MongoDB, Docker, MongoDB Atlas, or the cached `mongod` binary downloaded by `mongodb-memory-server`).
 
-4. Seed the initial editor account:
+4. Seed the initial editor account (and optionally a reporter account):
 
    ```bash
    npm run seed
+   npm run seed:reporter
    ```
 
 5. Start the server (serves both the frontend and REST API):
@@ -121,8 +125,16 @@ All pages use `textContent` / DOM builders to escape user content (never `innerH
 Public registration (`POST /api/auth/register`) **always** creates a `reader` account and ignores any `role` field in the request body.
 
 - **Editor** — seeded via `npm run seed` using `.env` values (`editor@example.com` in `.env.example`; password comes from `SEED_EDITOR_PASSWORD`).
-- **Reporter** — promoted from a registered user by an editor via `/manage-users.html` or `PATCH /api/users/:id/role`.
+- **Reporter** — seeded via `npm run seed:reporter` using `SEED_REPORTER_*` from `.env`, or promoted from a registered user by an editor via `/manage-users.html` or `PATCH /api/users/:id/role`.
 - **Reader** — default role created by public registration.
+
+## Security & Operational Rules
+
+- **Auth rate limiting:** `POST /api/auth/login` and `POST /api/auth/register` are rate-limited to **10 requests per 15 minutes per IP** (disabled when `NODE_ENV=test`).
+- **Security headers:** Enabled with `helmet` (CSP allows same-origin scripts/styles and `blob:` images).
+- **`JWT_SECRET`:** Must be at least 32 characters; the server refuses to start otherwise.
+- **Role lockout protection:** Editors cannot change their own role, and no change may leave zero editors (`409 Conflict`).
+- **Taxonomy deletion:** Deleting a section or tag still referenced by any article returns `409 Conflict`.
 
 ## Editorial Workflow & Permissions
 
@@ -143,7 +155,7 @@ Rules:
 - Invalid workflow transitions return `409 Conflict`.
 - Guests and readers only see `published` articles in search/list, single fetch, images, comments, and the RSS feed (`404` for unpublished items so existence isn't leaked).
 - Reporters also see their own unpublished articles. Editors see all articles.
-- Fetching a published article increments its `views` count atomically.
+- Fetching a published article increments its `views` count once per unique viewer (tracked in `ArticleView` by user ID for logged-in users, or SHA-256 hash of IP + User-Agent for guests).
 
 ## API Endpoints
 

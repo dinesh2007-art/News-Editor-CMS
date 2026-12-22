@@ -209,10 +209,44 @@ describe('Articles Query, Visibility, Revisions & Views', () => {
     expect(view1.status).toBe(200);
     expect(view1.body.article.views).toBe(1);
 
+    // Same guest fetching again does NOT increment views
+    const view1Repeat = await request(app).get(`/api/articles/${draftId}`);
+    expect(view1Repeat.body.article.views).toBe(1);
+
+    // Unique logged-in reader increments views to 2
     const view2 = await request(app)
       .get(`/api/articles/${draftId}`)
       .set('Authorization', `Bearer ${reader.token}`);
     expect(view2.body.article.views).toBe(2);
+
+    // Same reader fetching again does NOT increment views
+    const view2Repeat = await request(app)
+      .get(`/api/articles/${draftId}`)
+      .set('Authorization', `Bearer ${reader.token}`);
+    expect(view2Repeat.body.article.views).toBe(2);
+
+    // Another unique user increments views to 3
+    const view3 = await request(app)
+      .get(`/api/articles/${draftId}`)
+      .set('Authorization', `Bearer ${rep2.token}`);
+    expect(view3.body.article.views).toBe(3);
+
+    // Unpublished article views stay unaffected and unique per article
+    const otherDraft = await request(app)
+      .post('/api/articles')
+      .set('Authorization', `Bearer ${rep1.token}`)
+      .send({ headline: 'Second', body: 'Body 2', section: politics._id.toString() });
+    const otherId = otherDraft.body.article._id;
+    await request(app)
+      .post(`/api/articles/${otherId}/submit`)
+      .set('Authorization', `Bearer ${rep1.token}`);
+    await request(app)
+      .post(`/api/articles/${otherId}/publish`)
+      .set('Authorization', `Bearer ${editor.token}`);
+    const otherView = await request(app)
+      .get(`/api/articles/${otherId}`)
+      .set('Authorization', `Bearer ${reader.token}`);
+    expect(otherView.body.article.views).toBe(1);
   });
 
   it('saves a revision on create and on every content edit, with strict access control', async () => {
@@ -341,5 +375,108 @@ describe('Articles Query, Visibility, Revisions & Views', () => {
     expect(authorsRes.body.data).toHaveLength(1);
     expect(authorsRes.body.data[0].name).toBe('Alice Writer');
     expect(authorsRes.body.data[0].email).toBeUndefined();
+  });
+
+  it('never leaks staff emails to guests or readers, and scopes reporter email to self', async () => {
+    const editor = await createUserWithToken({
+      role: 'editor',
+      name: 'Chief Ed',
+      email: 'chief-secret@example.com',
+    });
+    const rep1 = await createUserWithToken({
+      role: 'reporter',
+      name: 'Rep One',
+      email: 'rep1-secret@example.com',
+    });
+    const rep2 = await createUserWithToken({
+      role: 'reporter',
+      name: 'Rep Two',
+      email: 'rep2-secret@example.com',
+    });
+    const reader = await createUserWithToken({
+      role: 'reader',
+      name: 'Reader One',
+      email: 'reader1@example.com',
+    });
+    const { politics } = await seedTaxonomy();
+
+    const art = await Article.create({
+      headline: 'Public Story',
+      body: 'Body text',
+      section: politics._id,
+      author: rep1.user._id,
+      reviewedBy: editor.user._id,
+      status: 'published',
+      publishedAt: new Date('2026-01-10T10:00:00Z'),
+    });
+
+    // Guests & readers see NO email anywhere in list or single fetch
+    for (const headers of [{}, { Authorization: `Bearer ${reader.token}` }]) {
+      const listRes = await request(app).get('/api/articles').set(headers);
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.data).toHaveLength(1);
+      expect(JSON.stringify(listRes.body)).not.toContain('email');
+      expect(listRes.body.data[0].author).toEqual({
+        _id: rep1.user._id.toString(),
+        name: 'Rep One',
+      });
+      expect(listRes.body.data[0].reviewedBy).toEqual({
+        _id: editor.user._id.toString(),
+        name: 'Chief Ed',
+      });
+
+      const singleRes = await request(app).get(`/api/articles/${art._id}`).set(headers);
+      expect(singleRes.status).toBe(200);
+      expect(JSON.stringify(singleRes.body)).not.toContain('email');
+    }
+
+    // Rep1 sees own email on author, NOT editor's email on reviewedBy
+    const rep1Res = await request(app)
+      .get(`/api/articles/${art._id}`)
+      .set('Authorization', `Bearer ${rep1.token}`);
+    expect(rep1Res.body.article.author.email).toBe('rep1-secret@example.com');
+    expect(rep1Res.body.article.reviewedBy.email).toBeUndefined();
+
+    // Rep2 sees NO email on rep1's author or editor's reviewedBy
+    const rep2Res = await request(app)
+      .get(`/api/articles/${art._id}`)
+      .set('Authorization', `Bearer ${rep2.token}`);
+    expect(rep2Res.body.article.author.email).toBeUndefined();
+    expect(rep2Res.body.article.reviewedBy.email).toBeUndefined();
+
+    // Editor sees both emails
+    const edRes = await request(app)
+      .get(`/api/articles/${art._id}`)
+      .set('Authorization', `Bearer ${editor.token}`);
+    expect(edRes.body.article.author.email).toBe('rep1-secret@example.com');
+    expect(edRes.body.article.reviewedBy.email).toBe('chief-secret@example.com');
+  });
+
+  it('treats date-only publishedTo (YYYY-MM-DD) as end of day while preserving full timestamps', async () => {
+    const rep = await createUserWithToken({ role: 'reporter', name: 'Date Writer' });
+    const { politics } = await seedTaxonomy();
+
+    await Article.create({
+      headline: 'Evening Story',
+      body: 'Published late in the day',
+      section: politics._id,
+      author: rep.user._id,
+      status: 'published',
+      publishedAt: new Date('2026-03-15T18:30:00.000Z'),
+    });
+
+    // Date-only publishedTo includes the evening article
+    const dateOnlyRes = await request(app)
+      .get('/api/articles')
+      .query({ publishedTo: '2026-03-15' });
+    expect(dateOnlyRes.status).toBe(200);
+    expect(dateOnlyRes.body.data.map((a) => a.headline)).toEqual(['Evening Story']);
+
+    // Earlier full timestamp excludes it
+    const fullTsRes = await request(app)
+      .get('/api/articles')
+      .query({ publishedTo: '2026-03-15T12:00:00.000Z' });
+    expect(fullTsRes.status).toBe(200);
+    expect(fullTsRes.body.data).toHaveLength(0);
   });
 });

@@ -10,10 +10,19 @@ const commentController = require('../controllers/commentController');
 
 const router = express.Router();
 
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
 const dateParamSchema = z
   .string()
   .refine((val) => !Number.isNaN(Date.parse(val)), 'Must be a valid date')
   .transform((val) => new Date(val));
+
+const publishedToSchema = z
+  .string()
+  .refine((val) => !Number.isNaN(Date.parse(val)), 'Must be a valid date')
+  .transform((val) =>
+    DATE_ONLY_REGEX.test(val) ? new Date(`${val}T23:59:59.999Z`) : new Date(val)
+  );
 
 const listArticlesQuerySchema = z
   .object({
@@ -23,7 +32,7 @@ const listArticlesQuerySchema = z
     author: objectIdSchema.optional(),
     status: z.enum(ARTICLE_STATUSES).optional(),
     publishedFrom: dateParamSchema.optional(),
-    publishedTo: dateParamSchema.optional(),
+    publishedTo: publishedToSchema.optional(),
     sort: z.enum(['publishedAt', 'views']).default('publishedAt'),
     order: z.enum(['asc', 'desc']).default('desc'),
     page: z.coerce.number().int().min(1).default(1),
