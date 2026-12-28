@@ -163,6 +163,68 @@
     wrapper.appendChild(btn);
   }
 
+  function createUploadIconSvg() {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('class', 'file-upload-icon');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const pathArrow = document.createElementNS(svgNs, 'path');
+    pathArrow.setAttribute('d', 'M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5');
+    const pathTray = document.createElementNS(svgNs, 'path');
+    pathTray.setAttribute('d', 'M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2');
+
+    svg.appendChild(pathArrow);
+    svg.appendChild(pathTray);
+    return svg;
+  }
+
+  function enhanceFileInput(input) {
+    if (!input || !input.id || input.dataset.enhanced === '1') {
+      return { setFileName: () => {} };
+    }
+    input.dataset.enhanced = '1';
+
+    const parent = input.parentNode;
+    const dropzone = el('div', { className: 'file-dropzone' });
+    parent.insertBefore(dropzone, input);
+
+    input.classList.add('sr-only');
+    dropzone.appendChild(input);
+
+    const triggerLabel = el(
+      'label',
+      { for: input.id, className: 'file-upload-btn' },
+      createUploadIconSvg(),
+      el('span', { text: 'Choose a file' })
+    );
+    const fileNameEl = el('span', { className: 'file-name', text: 'No file chosen' });
+
+    dropzone.appendChild(triggerLabel);
+    dropzone.appendChild(fileNameEl);
+
+    function setFileName(name) {
+      fileNameEl.textContent = name && String(name).trim() ? String(name) : 'No file chosen';
+    }
+
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (file) {
+        setFileName(file.name);
+      } else {
+        setFileName('');
+      }
+    });
+
+    return { setFileName };
+  }
+
   function el(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs || {})) {
@@ -308,6 +370,7 @@
     validateStrongPassword,
     renderPasswordChecklist,
     attachPasswordToggle,
+    enhanceFileInput,
     refreshCurrentUser,
     requireRole,
     el,

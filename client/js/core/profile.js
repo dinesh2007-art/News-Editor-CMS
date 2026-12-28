@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     showMessage,
     roleBadge,
     attachPasswordToggle,
+    enhanceFileInput,
     renderPasswordChecklist,
     validateStrongPassword,
   } = window.API;
@@ -19,6 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const avatarContainer = document.getElementById('avatar-container');
   const avatarForm = document.getElementById('avatar-form');
   const avatarInput = document.getElementById('avatar-input');
+  const avatarUploadUI = enhanceFileInput(avatarInput);
   const avatarBtn = document.getElementById('avatar-btn');
 
   const profileForm = document.getElementById('profile-form');
@@ -57,9 +59,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   async function loadAvatar(u) {
     if (!u.avatar || !u.avatar.filename) {
+      avatarUploadUI.setFileName('');
       renderInitialFallback(u.name);
       return;
     }
+    avatarUploadUI.setFileName(u.avatar.filename);
     try {
       if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
       avatarObjectUrl = await fetchAvatarObjectUrl();
@@ -88,13 +92,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   avatarInput.addEventListener('change', () => {
     const file = avatarInput.files && avatarInput.files[0];
-    if (!file) return;
+    if (!file) {
+      const u = window.API.getUser();
+      avatarUploadUI.setFileName(u && u.avatar ? u.avatar.filename : '');
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
       showMessage(msgBox, 'error', 'Profile photo must be 2 MB or smaller.');
       avatarInput.value = '';
+      const u = window.API.getUser();
+      avatarUploadUI.setFileName(u && u.avatar ? u.avatar.filename : '');
       return;
     }
     showMessage(msgBox, null);
+    avatarUploadUI.setFileName(file.name);
     if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
     avatarObjectUrl = URL.createObjectURL(file);
     clearEl(avatarContainer);

@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const {
     request,
     fetchImageObjectUrl,
+    enhanceFileInput,
     refreshCurrentUser,
     requireRole,
     el,
@@ -25,6 +26,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const bodyInput = document.getElementById('body');
   const tagsContainer = document.getElementById('tags-container');
   const imageInput = document.getElementById('image');
+  const imageUploadUI = enhanceFileInput(imageInput);
   const imagePreviewContainer = document.getElementById('image-preview-container');
   const saveBtn = document.getElementById('save-btn');
   const submitReviewBtn = document.getElementById('submit-review-btn');
@@ -142,14 +144,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     clearEl(tagsContainer);
+    tagsContainer.className = 'tag-pills';
     const tags = tagsRes.data || [];
     if (tags.length === 0) {
       tagsContainer.appendChild(el('span', { className: 'form-hint', text: 'No tags available yet.' }));
     } else {
       for (const tag of tags) {
-        const cb = el('input', { type: 'checkbox', value: tag._id, id: `tag-${tag._id}` });
+        const cb = el('input', {
+          type: 'checkbox',
+          className: 'sr-only',
+          value: tag._id,
+          id: `tag-${tag._id}`,
+        });
         tagsContainer.appendChild(
-          el('label', { className: 'checkbox-item', for: `tag-${tag._id}` }, cb, tag.name)
+          el('label', { className: 'tag-pill', for: `tag-${tag._id}` }, cb, el('span', { text: tag.name }))
         );
       }
     }
@@ -269,6 +277,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       if (article.image && article.image.filename) {
+        imageUploadUI.setFileName(article.image.filename);
         try {
           if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
           imageObjectUrl = await fetchImageObjectUrl(article._id);
@@ -277,6 +286,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           setImagePreview(null);
         }
       } else {
+        imageUploadUI.setFileName('');
         setImagePreview(null);
       }
 
@@ -291,13 +301,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   imageInput.addEventListener('change', () => {
     const file = imageInput.files && imageInput.files[0];
-    if (!file) return;
+    if (!file) {
+      imageUploadUI.setFileName(
+        currentArticle && currentArticle.image ? currentArticle.image.filename : ''
+      );
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
       showMessage(msgBox, 'error', 'Selected image exceeds the 2 MB limit.');
       imageInput.value = '';
+      imageUploadUI.setFileName(
+        currentArticle && currentArticle.image ? currentArticle.image.filename : ''
+      );
       return;
     }
     showMessage(msgBox, null);
+    imageUploadUI.setFileName(file.name);
     if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
     imageObjectUrl = URL.createObjectURL(file);
     setImagePreview(imageObjectUrl);
